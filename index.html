@@ -163,6 +163,7 @@ a{color:var(--goldink)}
 .phf img{width:100%;height:100%;object-fit:cover;display:block}
 .phnone{display:grid;place-items:center;color:var(--mute);font-size:14px}
 .phdel{position:absolute;top:6px;right:6px}
+.mfp{margin-top:10px;padding:12px;border:1.5px solid var(--goldink);border-radius:14px}
 </style>
 </head>
 <body>
@@ -465,7 +466,7 @@ function vToday(){
    <div class="g2" style="margin-top:8px"><button class="btn" data-act="scan">Scan barcode</button><button class="btn ghost" data-act="recipe">Recipe calculator</button></div>
    <button class="btn ghost" data-act="shop" style="width:100%;margin-top:8px">Shopping list</button>
    ${(settings.recipes||[]).length?`<div class="meta" style="margin:12px 0 6px">My recipes: tap to log a serve</div><div class="chips">${settings.recipes.map((r,i)=>`<button class="chip" data-rlog="${i}">${esc(r.name)}<small>${Math.round(r.k100)} kcal/100g</small></button>`).join('')}</div>`:''}
-   ${(settings.meals||[]).length?`<div class="meta" style="margin:12px 0 6px">My meals and snacks: tap to add</div><div class="chips">${settings.meals.map((m,i)=>`<button class="chip" data-mf="${i}">${esc(m.n)}<small>${Math.round(m.k)}/${Math.round(m.p)}g</small></button>`).join('')}</div>`:`<p class="meta" style="margin:12px 0 0">Tap ☆ on any food to save it to My meals, for one-tap logging next time.</p>`}
+   ${(settings.meals||[]).length?`<div class="meta" style="margin:12px 0 6px">My meals and snacks: tap to choose a portion</div><div class="chips">${settings.meals.map((m,i)=>`<button class="chip${i===mfPick?' on':''}" data-mf="${i}">${esc(m.n)}<small>${Math.round(m.k)}/${Math.round(m.p)}g</small></button>`).join('')}</div>${mfPanel()}`:`<p class="meta" style="margin:12px 0 0">Tap ☆ on any food to save it to My meals, for one-tap logging next time.</p>`}
    <div class="meta" style="margin:12px 0 6px">Plan meals: tap to add</div>
    <div class="chips">${QUICK.map((q,i)=>`<button class="chip" data-qf="${i}">${q[0]}<small>${q[1]}/${q[2]}g</small></button>`).join('')}</div>
    <form class="addf" id="addf"><input name="n" placeholder="Food" aria-label="Food name" required style="grid-column:1/-1"><label class="f">kJ<input name="kj" inputmode="decimal" aria-label="Energy in kilojoules"></label><label class="f">kcal<input name="k" inputmode="decimal" aria-label="Calories"></label><label class="f">Protein g<input name="p" inputmode="decimal" aria-label="Protein grams"></label><p class="meta" style="grid-column:1/-1;margin:0">Type kJ from an Australian label and kcal fills in (kJ ÷ 4.184), or the other way round.</p><label class="li" style="grid-column:1/-1;border:0;padding:0"><input type="checkbox" class="tick" name="sv"><span>Also save to My meals</span></label><button class="btn" style="grid-column:1/-1">Add food</button></form></section>`;
@@ -547,7 +548,7 @@ function vSetup(){
    ${[...settings.periods].sort().reverse().map(d=>`<div class="food"><span>${fmtDate(d,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span><button class="x" data-delp="${d}" aria-label="Remove ${d}">×</button></div>`).join('')||'<p class="empty">None yet.</p>'}
    <form class="row" id="addp" style="margin-top:10px"><input type="date" name="d" required style="flex:1" aria-label="Period start date"><button class="btn">Add</button></form></section>
   <section class="card"><h2>My recipes</h2>${(settings.recipes||[]).map((r,i)=>`<div class="food"><span>${esc(r.name)}<br><small class="meta">${r.items.length} ingredients${r.serv?' · '+r.serv+' g serving':''}</small></span><em>${Math.round(r.k100)} kcal/100g</em><button class="x" data-redit="${i}" aria-label="Edit ${esc(r.name)}">✎</button></div>`).join('')||'<p class="empty">None yet. Use Recipe calculator on the Today screen.</p>'}<button class="btn ghost" data-act="recipe" style="margin-top:10px">New recipe</button></section>
-  <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>i===mealEdit?mealForm(m,i):`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g</em><button class="x" data-editmeal="${i}" aria-label="Edit ${esc(m.n)}" title="Edit">✎</button><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
+  <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>i===mealEdit?mealForm(m,i):`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g${m.g?`<br><small>per ${Math.round(m.g)} g portion</small>`:''}</em><button class="x" data-editmeal="${i}" aria-label="Edit ${esc(m.n)}" title="Edit">✎</button><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
   ${Object.keys(settings.foods||{}).length?`<p class="meta" style="margin-bottom:0">${Object.keys(settings.foods).length} scanned products remembered for quick re-scanning.</p>`:''}</section>
   ${otherHTML()}
   <section class="card"><h2>Import from Cronometer</h2>
@@ -590,7 +591,7 @@ document.addEventListener('click',e=>{
   if(ds.sym){const d=day(cur),s=d.sym||(d.sym=[]),i=s.indexOf(ds.sym);i<0?s.push(ds.sym):s.splice(i,1);saveDay(cur);b.classList.toggle('on');return}
   if(ds.qf){const q=QUICK[+ds.qf],d=day(cur);(d.food||(d.food=[])).push({n:q[0],k:q[1],p:q[2]});saveDay(cur);render();toast('Added '+q[0]);return}
   if(ds.savefood){const f=(day(cur).food||[])[+ds.savefood];if(f){const m={n:String(f.n).replace(/ · Cronometer$/,''),k:num(f.k),p:num(f.p)};if((settings.meals||[]).some(x=>x.n===m.n&&x.k===m.k)){toast('Already in My meals');return}addMeal(m);render();toast('Saved to My meals')}return}
-  if(ds.mf){const m=(settings.meals||[])[+ds.mf];if(m){const d=day(cur);(d.food||(d.food=[])).push({n:m.n,k:m.k,p:m.p});saveDay(cur);render();toast('Added '+m.n)}return}
+  if(ds.mf){const i=+ds.mf;mfPick=mfPick===i?-1:i;mfMult=1;mfG='';render();return}
   if(ds.delmeal){settings.meals.splice(+ds.delmeal,1);saveSettings();render();return}
   if(ds.delfood){const d=day(cur);d.food.splice(+ds.delfood,1);saveDay(cur);render();return}
   if(ds.delp){settings.periods=settings.periods.filter(x=>x!==ds.delp);saveSettings();render();return}
@@ -1095,13 +1096,35 @@ document.addEventListener('submit',e=>{
 var mealEdit=-1;
 function mealForm(m,i){return `<form class="card" id="mef" data-i="${i}" style="margin:8px 0;padding:12px;border:1.5px solid var(--goldink);box-shadow:none"><label class="f">Name<input name="n" required value="${esc(m.n)}"></label>
  <div class="stats" style="margin-top:8px"><label class="f">kJ<input name="kj" inputmode="decimal" value="${Math.round(num(m.k)*4.184)}"></label><label class="f">kcal<input name="k" inputmode="decimal" value="${Math.round(num(m.k)*10)/10}"></label><label class="f">Protein (g)<input name="p" inputmode="decimal" value="${num(m.p)}"></label></div>
+ <label class="f" style="margin-top:8px">One portion weighs (g, optional)<input name="g" inputmode="decimal" placeholder="e.g. 250" value="${m.g?esc(m.g):''}"></label><p class="meta" style="margin:4px 0 0">The kJ, kcal and protein above are for one portion. Add its weight to log by grams.</p>
  ${m.items?`<label class="f" style="margin-top:8px">What's in it<input name="items" value="${esc(m.items.join(', '))}"></label>`:''}
  <div class="g2" style="margin-top:10px"><button class="btn">Save</button><button type="button" class="btn ghost" data-editmeal="cancel">Cancel</button></div></form>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-editmeal]');if(!b)return;mealEdit=b.dataset.editmeal==='cancel'?-1:+b.dataset.editmeal;render();if(mealEdit>=0)setTimeout(()=>{const f=$('#mef');if(f){f.scrollIntoView({block:'center'});f.n.focus()}},0)});
 document.addEventListener('input',e=>{const t=e.target,f=t.form;if(!f||f.id!=='mef')return;const v=num(t.value);if(t.name==='kj')f.k.value=t.value.trim()?Math.round(v/4.184):'';else if(t.name==='k')f.kj.value=t.value.trim()?Math.round(v*4.184):''});
 document.addEventListener('submit',e=>{const f=e.target;if(f.id!=='mef')return;const m=(settings.meals||[])[+f.dataset.i];if(!m)return;
- const n=f.n.value.trim();if(!n){toast('Give it a name');return}m.n=n;m.k=num(f.k.value);m.p=Math.round(num(f.p.value)*10)/10;
+ const n=f.n.value.trim();if(!n){toast('Give it a name');return}m.n=n;m.k=num(f.k.value);m.p=Math.round(num(f.p.value)*10)/10;if(num(f.g.value)>0)m.g=num(f.g.value);else delete m.g;
  if(f.items)m.items=f.items.value.split(',').map(x=>x.trim()).filter(Boolean);mealEdit=-1;saveSettings();render();toast('Saved '+n)});
+
+/* ---- portion picker for saved meals ---- */
+var mfPick=-1,mfMult=1,mfG='';
+const FRAC={0.5:'½',0.75:'¾',1:'1',1.5:'1½',2:'2'};
+function mfCalc(m){const x=mfG&&m.g?num(mfG)/m.g:mfMult;return {x,k:Math.round(num(m.k)*x),p:Math.round(num(m.p)*x*10)/10}}
+function mfPanel(){
+  const m=(settings.meals||[])[mfPick];if(!m)return '';const c=mfCalc(m);
+  return `<div class="mfp"><div class="meta" style="margin-bottom:6px">Portion of <b>${esc(m.n)}</b>${m.g?` (1 portion = ${Math.round(m.g)} g)`:''}</div>
+   <div class="chips">${[0.5,0.75,1,1.5,2].map(v=>`<button class="chip${!mfG&&mfMult===v?' on':''}" data-mfm="${v}">${FRAC[v]}</button>`).join('')}</div>
+   ${m.g?`<label class="f" style="margin-top:8px">Or grams<input id="mfg" inputmode="decimal" placeholder="${Math.round(m.g)}" value="${esc(mfG)}"></label>`:''}
+   <div class="row" style="margin-top:10px"><b id="mfline" style="flex:1">${c.k} kcal · ${c.p} g protein</b><button class="btn ghost" data-mfx="1">Cancel</button><button class="btn" data-mfadd="1">Add</button></div></div>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-mfm],[data-mfadd],[data-mfx]');if(!b)return;const m=(settings.meals||[])[mfPick];
+  if(b.dataset.mfx){mfPick=-1;render();return}
+  if(!m)return;
+  if(b.dataset.mfm){mfMult=+b.dataset.mfm;mfG='';render();return}
+  const c=mfCalc(m),lab=mfG&&m.g?` (${Math.round(num(mfG))} g)`:c.x===1?'':` (${FRAC[mfMult]||c.x} ${mfMult>1?'portions':'portion'})`;
+  const d=day(cur);(d.food||(d.food=[])).push({n:m.n+lab,k:c.k,p:c.p});saveDay(cur);mfPick=-1;render();toast('Added '+m.n+lab);
+});
+document.addEventListener('input',e=>{if(e.target.id!=='mfg')return;mfG=e.target.value;const m=(settings.meals||[])[mfPick];if(m){const c=mfCalc(m);$('#mfline').textContent=`${c.k} kcal · ${c.p} g protein`;document.querySelectorAll('[data-mfm]').forEach(x=>x.classList.toggle('on',!mfG&&+x.dataset.mfm===mfMult))}});
 
 render();
 
