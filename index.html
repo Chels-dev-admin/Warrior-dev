@@ -142,6 +142,11 @@ a{color:var(--goldink)}
 .scanhead{display:flex;justify-content:space-between;align-items:center}
 @media(max-width:400px){.ring{width:124px;height:124px}.herogrid{gap:12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.wkrow{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
+.wkrow:first-of-type{border-top:0}
+.wkrow span{font-weight:600}
+.wkrow small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.btn[disabled]{opacity:.4}
 </style>
 </head>
 <body>
@@ -160,12 +165,13 @@ a{color:var(--goldink)}
   <div id="scanres"></div>
 </div></div>
 <div class="scan" id="rec" hidden><div class="scanin" id="recin"></div></div>
+<div class="scan" id="wk" hidden><div class="scanin" id="wkin"></div></div>
 <div class="toast" id="toast"></div>
 <script>
 /* Test copies live in the Warrior-dev repo on the same github.io site, so they keep their own log and never touch the real one. */
 const IS_DEV=/-dev\//i.test(location.pathname);
 const LOGKEY=IS_DEV?'wgdev-log':'wg-log';
-if(IS_DEV)document.addEventListener('DOMContentLoaded',()=>{const b=document.createElement('div');b.textContent='TEST COPY';b.style.cssText='position:fixed;top:calc(4px + env(safe-area-inset-top));right:8px;z-index:50;background:#ff9500;color:#000;font:700 11px system-ui,sans-serif;padding:3px 8px;border-radius:8px;pointer-events:none';document.body.appendChild(b)});
+if(IS_DEV)document.addEventListener('DOMContentLoaded',()=>{const b=document.createElement('div');b.textContent='TEST COPY';b.style.cssText='position:fixed;bottom:calc(68px + env(safe-area-inset-bottom));left:8px;z-index:50;background:#ff9500;color:#000;font:700 11px system-ui,sans-serif;padding:3px 8px;border-radius:8px;pointer-events:none';document.body.appendChild(b)});
 
 {
 const PLAN_URL='https://claude.ai/artifact/NDNA1aVVpRDNRfyFWthmPZ';
@@ -212,9 +218,37 @@ D:{name:'Upper hypertrophy',code:'D',sub:'Shoulders + back + finisher · gym · 
  ['arms','Curl + triceps pushdown superset',2,'12 each',0,0,'60 s']]},
 HOME:{name:'Office day',code:'',sub:'Optional 20-min home session',list:['3 rounds: 10 goblet squats, 10 single-arm rows each side, 12 kettlebell swings, 10 push-ups, 30 s plank','5 min mobility: hip flexor stretch, 90/90 hips, thoracic rotations, child\'s pose','Walk 8,000+ steps','Busy day? Just do the mobility.']},
 REST:{name:'Office day',code:'',sub:'Rest and recover',list:['Walk 8,000+ steps: stairs, lunchtime walk','Pack lunch so protein stays on track','Lights out in time for 7–9 h sleep']},
+OFF:{name:'Rest day',code:'',sub:'Recover and refuel',list:['Walk 8,000+ steps','10 min of stretching or mobility if you feel like it','Keep protein on target: recovery happens on rest days']},
 SUN:{name:'Optional conditioning',code:'',sub:'Full circuit, or a long walk or hike',cond:1,list:[]}
 };
 const WEEKDAY=['SUN','A','HOME','B','REST','C','D'];
+/* ---------- flexible week: a usual week plus one-off changes per week (keyed by that week's Monday) ---------- */
+const DAYOPT=[['A','Gym A · Lower strength'],['B','Gym B · Upper strength'],['C','Gym C · Lower power'],['D','Gym D · Upper shape'],['HOME','Office · home session'],['REST','Office · rest'],['OFF','Rest day'],['SUN','Conditioning (optional)']];
+const GYM=['A','B','C','D'],DOW=[1,2,3,4,5,6,0],DOWN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const okWeek=w=>Array.isArray(w)&&w.length===7&&w.every(k=>typeof k==='string'&&SESS[k]);
+const monOf=d=>addDays(d,-((parse(d).getDay()+6)%7));
+const usualWeek=()=>okWeek(settings.week)?settings.week:WEEKDAY;
+const weekPlan=d=>{const w=(settings.weekPlans||{})[monOf(d)];return okWeek(w)?w:usualWeek()};
+const sessKey=d=>weekPlan(d)[parse(d).getDay()];
+const gymCount=w=>w.filter(k=>GYM.includes(k)).length;
+function weekWarn(w){
+  const n=gymCount(w),miss=GYM.filter(k=>!w.includes(k)),dup=GYM.filter(k=>w.filter(x=>x===k).length>1),out=[`<b>${n} gym session${n===1?'':'s'}</b>${miss.length&&n?' · skipping '+miss.join(', '):''}`];
+  if(dup.length)out.push(dup.join(' and ')+' twice this week. Fine if you mean it, but the other sessions get skipped.');
+  const reg=k=>k==='A'||k==='C'?'leg':k==='B'||k==='D'?'upper-body':'';
+  for(let i=0;i<6;i++){const a=w[DOW[i]],b=w[DOW[i+1]];if(reg(a)&&reg(a)===reg(b))out.push(`${DOWN[DOW[i]]} and ${DOWN[DOW[i+1]]} are back-to-back ${reg(a)} days. Try to put a day between them.`)}
+  if(n&&miss.length&&n<4)out.push('The skipped session\'s key lifts get added to the others automatically on the Today page.');
+  return out.join('<br>');
+}
+function coverNote(key,w){
+  const miss=GYM.filter(k=>!w.includes(k)),t=[];
+  if(key==='A'&&miss.includes('C'))t.push('C is off this week: add 3 × 8–12 hip thrusts at the end.');
+  if(key==='C'&&miss.includes('A'))t.push('A is off this week: start with 3 × 5–7 back squats.');
+  if(key==='B'&&miss.includes('D'))t.push('D is off this week: finish with 2 × 15 lateral raises and 2 × 15 face pulls.');
+  if(key==='D'&&miss.includes('B'))t.push('B is off this week: start with 3 × 5–7 overhead press.');
+  if((key==='A'||key==='C')&&miss.includes('B')&&miss.includes('D'))t.push('No upper-body day this week: add 3 × 8 push-ups and 3 × 10 rows.');
+  if((key==='B'||key==='D')&&miss.includes('A')&&miss.includes('C'))t.push('No leg day this week: add 3 × 10 goblet squats and 3 × 10 Romanian deadlifts.');
+  return t.join(' ');
+}
 const STATIONS=['Kettlebell swing','Sled push (or rower sprint)','Heavy farmer\'s carry','Battle ropes (or burpees)','Dead bug, slow'];
 const BLOCKS=['Foundation','Build','Sculpt'];
 const PH={
@@ -235,6 +269,9 @@ function clean(){
   const obj=x=>x&&typeof x==='object'&&!Array.isArray(x),isoOk=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x);
   if(!obj(settings))settings=defaults();
   settings=Object.assign(defaults(),settings);
+  if(settings.week!=null&&!okWeek(settings.week))delete settings.week;
+  if(!obj(settings.weekPlans))settings.weekPlans={};
+  for(const k of Object.keys(settings.weekPlans))if(!isoOk(k)||!okWeek(settings.weekPlans[k]))delete settings.weekPlans[k];
   settings.periods=[...new Set((Array.isArray(settings.periods)?settings.periods:[]).filter(isoOk))];
   if(settings.programStart&&!isoOk(settings.programStart))settings.programStart='';
   ['meals','recipes'].forEach(k=>{if(settings[k]!=null)settings[k]=(Array.isArray(settings[k])?settings[k]:[]).filter(obj)});
@@ -327,7 +364,7 @@ function ringSVG(ci){
   return `<svg class="ring" viewBox="0 0 180 180" role="img" aria-label="${ci?'Cycle day '+ci.n+' of '+L:'Cycle not logged yet'}">${arcs}${mark}${mid}</svg>`;
 }
 function vToday(){
-  const ci=cycleInfo(cur),p=prog(cur),key=WEEKDAY[parse(cur).getDay()],S=SESS[key],dd=days[cur]||{},T=targets(ci);
+  const ci=cycleInfo(cur),p=prog(cur),key=sessKey(cur),S=SESS[key],dd=days[cur]||{},T=targets(ci);
   const isT=cur===today();
   let progTxt=!p?'<button class="hbtn" data-view="setup">Set your start date</button>':p.pre?`Starts in <b>${-diff(cur,settings.programStart)}</b> days`:p.post?'<b>12 weeks complete</b>':`Week <b>${p.w}</b> of 12 · ${BLOCKS[p.b]}${p.deload?' · <b>Deload</b>':''}`;
   let cycTxt=settings.hormonal?'Hormonal contraception: <b>go by feel</b>':!ci?'Not logged yet':`Day <b>${ci.n}</b> · ${PH[ci.phase].label}${ci.pred?' (predicted)':''}${ci.due&&!ci.pred?' · period may be due':''}`;
@@ -341,6 +378,7 @@ function vToday(){
    <div class="k">Cycle</div><div class="v">${cycTxt}</div>
    <button class="hbtn" data-act="period">${isPeriodStart?'Undo period start':'Period started this day'}</button></div></div>
    <h1 class="sess">${S.code?S.code+': ':''}${S.name}<small>${S.sub}</small></h1>
+   <button class="hbtn" data-wkopen="1">${(settings.weekPlans||{})[monOf(cur)]?'This week is changed · Edit':'Change this week\'s days'}</button>
    ${(()=>{const L=leftTxt(foodTot(cur),T);return `<div class="left" role="group" aria-label="Food left today"><div><b class="${L.k<0?'over':''}">${L.kl}</b><span>${L.ks}</span></div><div><b>${L.pl}</b><span>${L.ps}</span></div></div>`})()}
   </div></header><main class="wrap">`;
   // guidance
@@ -349,6 +387,7 @@ function vToday(){
   if(ph)h+=`<span class="tag" style="background:${ph.col}">${ph.label}${ci.late?' · late':''}</span><span class="lab">Training</span><p>${ph.train}</p><span class="lab">Food</span><p>${ph.food}${ci.late?' Eat an extra 100–150 kcal on hard days, mostly carbs.':''}</p>`;
   else h+=`<p>${settings.hormonal?'Your hormones are flatter on hormonal contraception, so let today\'s energy set the intensity. Low day: drop weights 10–20% or swap in the home session.':'Log your last period start (button above) to get phase-based guidance.'}</p>`;
   h+=`<span class="lab">Intensity</span><p>${rirText(p)}</p>`;
+  {const cv=coverNote(key,weekPlan(cur));if(cv)h+=`<div class="note"><b>Shorter week.</b> ${cv}</div>`;}
   if(p&&p.test&&(key==='A'||key==='B'||key==='C'))h+=`<div class="note"><b>Test week.</b> Work up to a 5-rep max on squat, deadlift and press, ideally in your follicular phase.</div>`;
   if(p&&p.deload&&(S.fin||S.cond))h+=`<div class="note"><b>Deload week:</b> skip the conditioning and walk instead.</div>`;
   h+=`<span class="lab">Targets</span><p>${T.kcal.toLocaleString()} kcal · ${T.protein} g protein · ${T.water} water · 8,000+ steps</p></section>`;
@@ -421,10 +460,10 @@ function vProgress(){
       const bg=ci?PH[ci.phase].col:'var(--soft)';
       const pred=ci&&(ci.pred||d>tdy);
       const inProg=d>=start&&diff(d,start)<84;
-      g+=`<button class="cell${pred?' pred':''}${d===tdy?' today':''}" style="background:${bg}${inProg?'':';opacity:.2'}" data-date="${d}" aria-label="${fmtDate(d)}${dd.done?', done':''}">${dd.done?'✓':''}</button>`;
+      g+=`<button class="cell${pred?' pred':''}${d===tdy?' today':''}" style="background:${bg}${inProg?'':';opacity:.2'}" data-date="${d}" aria-label="${fmtDate(d)}${dd.done?', done':''}">${dd.done?'✓':inProg&&GYM.includes(sessKey(d))?sessKey(d):''}</button>`;
     }
   }
-  g+=`</div><div class="legend">${Object.values(PH).map(x=>`<span><i style="background:${x.col}"></i>${x.label}</span>`).join('')}<span>✓ session done · faded = predicted</span></div>`;
+  g+=`</div><div class="legend">${Object.values(PH).map(x=>`<span><i style="background:${x.col}"></i>${x.label}</span>`).join('')}<span>A–D planned gym session · ✓ done · faded = predicted</span></div>`;
   h+=`<section class="card"><h2>The map</h2>${g}</section>`;
   // lifts
   const lifts=LIFTS.map(([k,n])=>{
@@ -459,6 +498,7 @@ function vSetup(){
   return `<header class="hero"><div class="wrap"><h1 class="sess" style="margin-top:8px">Setup<small>Your start date and cycle</small></h1></div></header><main class="wrap">
   <section class="card"><h2>Program</h2><label class="f">Start date (a Monday, in the week after your period ends)<input type="date" data-set="programStart" value="${esc(settings.programStart)}"></label>
   <p class="meta">Blocks: weeks 1–4 Foundation, 5–8 Build, 9–12 Sculpt. Weeks 4, 8 and 12 are deloads.</p></section>
+  <section class="card"><h2>Your usual week</h2><p class="meta" style="margin-top:0">The days the app plans for every week. To change just one week, use "Change this week's days" on the Today page.</p>${weekRows(usualWeek(),'wkusual')}<p class="meta" id="wkunote" style="margin-bottom:0">${weekWarn(usualWeek())}</p></section>
   <section class="card"><h2>Cycle</h2>
    <div class="g2"><label class="f">Average cycle (days)<input inputmode="numeric" data-set="cycleLen" value="${esc(settings.cycleLen)}"></label><label class="f">Period length (days)<input inputmode="numeric" data-set="periodLen" value="${esc(settings.periodLen)}"></label></div>
    ${auto?`<p class="meta">Using ${L} days, worked out from your logged periods.</p>`:''}
@@ -798,6 +838,41 @@ render();
 
 /* ---------- offline app ---------- */
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+/* ---------- week editor ---------- */
+let wkEd=null;
+function weekRows(plan,attr){return DOW.map(i=>`<label class="wkrow"><span>${DOWN[i]}${attr==='wkday'&&wkEd?`<small>${fmtDate(addDays(wkEd.mon,(i+6)%7),{day:'numeric',month:'short'})}</small>`:''}</span><select data-${attr}="${i}" aria-label="${DOWN[i]}">${DAYOPT.map(([k,l])=>`<option value="${k}"${plan[i]===k?' selected':''}>${l}</option>`).join('')}</select></label>`).join('')}
+function presetWeek(n){
+  const w=[...usualWeek()];let drop=n>=4?[]:n===3?['D']:['C','D'];
+  w.forEach((k,i)=>{if(drop.includes(k))w[i]='OFF'});
+  for(const i of [...DOW].reverse()){if(gymCount(w)<=n)break;if(GYM.includes(w[i]))w[i]='OFF'}
+  return w;
+}
+function openWeek(){const mon=monOf(cur);wkEd={mon,plan:[...weekPlan(cur)],custom:!!(settings.weekPlans||{})[mon]};$('#wk').hidden=false;document.body.style.overflow='hidden';drawWeek()}
+function closeWeek(){$('#wk').hidden=true;document.body.style.overflow='';wkEd=null}
+function drawWeek(){
+  $('#wkin').innerHTML=`<div class="scanhead"><h2>Week of ${fmtDate(wkEd.mon,{day:'numeric',month:'short'})}</h2><button class="x" data-wk="close" aria-label="Close">×</button></div>
+  <p class="meta">Choose what each day is. This only changes this week, unless you make it your usual week.</p>
+  <div class="chips" style="margin:10px 0 4px"><button class="chip" data-wk="p4">Usual week</button><button class="chip" data-wk="p3">3 gym days</button><button class="chip" data-wk="p2">2 gym days</button></div>
+  <div class="card" style="margin-top:10px">${weekRows(wkEd.plan,'wkday')}</div>
+  <p class="meta" id="wknote">${weekWarn(wkEd.plan)}</p>
+  <button class="btn" style="width:100%" data-wk="save">Save for this week</button>
+  <div class="g2" style="margin-top:10px"><button class="btn ghost" data-wk="usual">Make this my usual week</button><button class="btn ghost" data-wk="reset"${wkEd.custom?'':' disabled'}>Undo this week's changes</button></div>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-wkopen],[data-wk]');if(!b)return;
+  if(b.dataset.wkopen){openWeek();return}
+  const a=b.dataset.wk;if(!wkEd)return;
+  if(a==='close')closeWeek();
+  else if(a==='p4'||a==='p3'||a==='p2'){wkEd.plan=presetWeek(+a[1]);drawWeek()}
+  else if(a==='save'){const P=settings.weekPlans||(settings.weekPlans={});if(wkEd.plan.join()===usualWeek().join())delete P[wkEd.mon];else P[wkEd.mon]=[...wkEd.plan];saveSettings();closeWeek();render();toast('This week updated')}
+  else if(a==='usual'){settings.week=[...wkEd.plan];if(settings.weekPlans)delete settings.weekPlans[wkEd.mon];saveSettings();closeWeek();render();toast('Saved as your usual week')}
+  else if(a==='reset'){if(settings.weekPlans)delete settings.weekPlans[wkEd.mon];saveSettings();closeWeek();render();toast('Back to your usual week')}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;if(t.tagName!=='SELECT')return;
+  if(t.dataset.wkday!=null&&wkEd){wkEd.plan[+t.dataset.wkday]=t.value;$('#wknote').innerHTML=weekWarn(wkEd.plan)}
+  else if(t.dataset.wkusual!=null){const w=[...usualWeek()];w[+t.dataset.wkusual]=t.value;settings.week=w;saveSettings();const n=$('#wkunote');if(n)n.innerHTML=weekWarn(w)}
+});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
 </script>
