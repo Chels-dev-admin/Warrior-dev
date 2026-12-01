@@ -563,6 +563,7 @@ function vSetup(){
   <section class="card"><h2>My recipes</h2>${(settings.recipes||[]).map((r,i)=>`<div class="food"><span>${esc(r.name)}<br><small class="meta">${r.items.length} ingredients${r.serv?' · '+r.serv+' g serving':''}</small></span><em>${Math.round(r.k100)} kcal/100g</em><button class="x" data-redit="${i}" aria-label="Edit ${esc(r.name)}">✎</button></div>`).join('')||'<p class="empty">None yet. Use Recipe calculator on the Today screen.</p>'}<button class="btn ghost" data-act="recipe" style="margin-top:10px">New recipe</button></section>
   <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>i===mealEdit?mealForm(m,i):`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g${m.g?`<br><small>per ${Math.round(m.g)} g portion</small>`:''}</em><button class="x" data-editmeal="${i}" aria-label="Edit ${esc(m.n)}" title="Edit">✎</button><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
   ${Object.keys(settings.foods||{}).length?`<p class="meta" style="margin-bottom:0">${Object.keys(settings.foods).length} scanned products remembered for quick re-scanning.</p>`:''}</section>
+  ${remSetupHTML()}
   ${otherHTML()}
   <section class="card"><h2>Import from Cronometer</h2>
   <p>On the Cronometer <b>website</b> (export isn't in its app), go to Settings &rarr; Account &rarr; Export Data, choose a date range, then <b>Export Servings</b> (each food) or <b>Daily Nutrition</b> (daily totals). Pick the downloaded file here.</p>
@@ -949,7 +950,8 @@ function bodyHTML(dd,T){
 function remindersHTML(ci){
   if(cur!==today())return '';
   const R=[],dis=settings.dismiss||{},td=today(),hr=new Date().getHours();
-  const add=(k,t)=>{if(dis[k]!==td)R.push([k,t])};
+  const off=settings.remOff||{};if(off.all)return '';
+  const add=(k,t)=>{if(dis[k]!==td&&!off[k])R.push([k,t])};
   if(!settings.hormonal&&settings.periods.length){const last=[...settings.periods].sort().pop(),next=addDays(last,cycleLen()),dl=diff(next,td);
     if(dl>=0&&dl<=2)add('period',`Period likely ${dl===0?'today':dl===1?'tomorrow':'in 2 days'}. Tap "Period started this day" when it arrives.`);
     else if(dl<0&&dl>=-5)add('period',`Your period may be late (expected ${fmtDate(next,{day:'numeric',month:'short'})}). Log it when it starts.`)}
@@ -962,6 +964,12 @@ function remindersHTML(ci){
   if(!R.length)return '';
   return `<section class="card rem">${R.map(([k,t])=>`<div class="remi"><span>${esc(t)}</span><button class="x" data-rem="${k}" aria-label="Dismiss for today">×</button></div>`).join('')}</section>`;
 }
+const REMS=[['period','Period due or late'],['dinner','Dinner not logged (after 7 pm)'],['protein','Protein low (after 5 pm)'],['checkin','Weekly check-in due'],['backup','Backup overdue (3 weeks)']];
+function remSetupHTML(){const off=settings.remOff||{};
+  return `<section class="card"><h2>Reminders</h2><p class="meta" style="margin-top:0">Shown at the top of the Today page when they apply. They only appear while the app is open.</p>
+   <label class="li"><input type="checkbox" class="tick" data-remsw="all" ${off.all?'':'checked'}><span style="font-weight:600">Show reminders</span></label>
+   ${REMS.map(([k,l])=>`<label class="li" style="${off.all?'opacity:.45':''}"><input type="checkbox" class="tick" data-remsw="${k}" ${off[k]?'':'checked'} ${off.all?'disabled':''}><span>${l}</span></label>`).join('')}</section>`}
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.remsw==null)return;const o=settings.remOff||(settings.remOff={});if(t.checked)delete o[t.dataset.remsw];else o[t.dataset.remsw]=true;saveSettings();render()});
 /* ---- 1. weekly check-in ---- */
 function lineSVG(series,unit){
   const all=series.flatMap(s=>s.pts);if(all.length<2)return '';
