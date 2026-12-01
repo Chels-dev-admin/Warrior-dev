@@ -547,7 +547,7 @@ function vSetup(){
    ${[...settings.periods].sort().reverse().map(d=>`<div class="food"><span>${fmtDate(d,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span><button class="x" data-delp="${d}" aria-label="Remove ${d}">×</button></div>`).join('')||'<p class="empty">None yet.</p>'}
    <form class="row" id="addp" style="margin-top:10px"><input type="date" name="d" required style="flex:1" aria-label="Period start date"><button class="btn">Add</button></form></section>
   <section class="card"><h2>My recipes</h2>${(settings.recipes||[]).map((r,i)=>`<div class="food"><span>${esc(r.name)}<br><small class="meta">${r.items.length} ingredients${r.serv?' · '+r.serv+' g serving':''}</small></span><em>${Math.round(r.k100)} kcal/100g</em><button class="x" data-redit="${i}" aria-label="Edit ${esc(r.name)}">✎</button></div>`).join('')||'<p class="empty">None yet. Use Recipe calculator on the Today screen.</p>'}<button class="btn ghost" data-act="recipe" style="margin-top:10px">New recipe</button></section>
-  <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g</em><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
+  <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>i===mealEdit?mealForm(m,i):`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g</em><button class="x" data-editmeal="${i}" aria-label="Edit ${esc(m.n)}" title="Edit">✎</button><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
   ${Object.keys(settings.foods||{}).length?`<p class="meta" style="margin-bottom:0">${Object.keys(settings.foods).length} scanned products remembered for quick re-scanning.</p>`:''}</section>
   ${otherHTML()}
   <section class="card"><h2>Import from Cronometer</h2>
@@ -1090,6 +1090,18 @@ document.addEventListener('submit',e=>{
   if(f.id==='cif'){const d=f.d.value||today(),x=day(d);['bw','waist','hip'].forEach(k=>{if(f[k].value.trim())x[k]=f[k].value.trim()});saveDay(d);render();toast('Check-in saved')}
   else if(f.id==='shopadd'){shopAdd(f.n.value,0);saveSettings();drawShop();setTimeout(()=>{const i=$('#shopadd [name=n]');i&&i.focus()},0)}
 });
+
+/* ---- edit saved meals in Setup ---- */
+var mealEdit=-1;
+function mealForm(m,i){return `<form class="card" id="mef" data-i="${i}" style="margin:8px 0;padding:12px;border:1.5px solid var(--goldink);box-shadow:none"><label class="f">Name<input name="n" required value="${esc(m.n)}"></label>
+ <div class="stats" style="margin-top:8px"><label class="f">kJ<input name="kj" inputmode="decimal" value="${Math.round(num(m.k)*4.184)}"></label><label class="f">kcal<input name="k" inputmode="decimal" value="${Math.round(num(m.k)*10)/10}"></label><label class="f">Protein (g)<input name="p" inputmode="decimal" value="${num(m.p)}"></label></div>
+ ${m.items?`<label class="f" style="margin-top:8px">What's in it<input name="items" value="${esc(m.items.join(', '))}"></label>`:''}
+ <div class="g2" style="margin-top:10px"><button class="btn">Save</button><button type="button" class="btn ghost" data-editmeal="cancel">Cancel</button></div></form>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-editmeal]');if(!b)return;mealEdit=b.dataset.editmeal==='cancel'?-1:+b.dataset.editmeal;render();if(mealEdit>=0)setTimeout(()=>{const f=$('#mef');if(f){f.scrollIntoView({block:'center'});f.n.focus()}},0)});
+document.addEventListener('input',e=>{const t=e.target,f=t.form;if(!f||f.id!=='mef')return;const v=num(t.value);if(t.name==='kj')f.k.value=t.value.trim()?Math.round(v/4.184):'';else if(t.name==='k')f.kj.value=t.value.trim()?Math.round(v*4.184):''});
+document.addEventListener('submit',e=>{const f=e.target;if(f.id!=='mef')return;const m=(settings.meals||[])[+f.dataset.i];if(!m)return;
+ const n=f.n.value.trim();if(!n){toast('Give it a name');return}m.n=n;m.k=num(f.k.value);m.p=Math.round(num(f.p.value)*10)/10;
+ if(f.items)m.items=f.items.value.split(',').map(x=>x.trim()).filter(Boolean);mealEdit=-1;saveSettings();render();toast('Saved '+n)});
 
 render();
 
