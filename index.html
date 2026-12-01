@@ -1094,15 +1094,34 @@ document.addEventListener('submit',e=>{
 
 /* ---- edit saved meals in Setup ---- */
 var mealEdit=-1;
-function mealForm(m,i){return `<form class="card" id="mef" data-i="${i}" style="margin:8px 0;padding:12px;border:1.5px solid var(--goldink);box-shadow:none"><label class="f">Name<input name="n" required value="${esc(m.n)}"></label>
- <div class="stats" style="margin-top:8px"><label class="f">kJ<input name="kj" inputmode="decimal" value="${Math.round(num(m.k)*4.184)}"></label><label class="f">kcal<input name="k" inputmode="decimal" value="${Math.round(num(m.k)*10)/10}"></label><label class="f">Protein (g)<input name="p" inputmode="decimal" value="${num(m.p)}"></label></div>
- <label class="f" style="margin-top:8px">One portion weighs (g, optional)<input name="g" inputmode="decimal" placeholder="e.g. 250" value="${m.g?esc(m.g):''}"></label><p class="meta" style="margin:4px 0 0">The kJ, kcal and protein above are for one portion. Add its weight to log by grams.</p>
+function mealForm(m,i){
+  const per=m.per==='100'?'100':'portion',k100=m.k100!=null?m.k100:(m.g?num(m.k)/m.g*100:''),p100=m.p100!=null?m.p100:(m.g?num(m.p)/m.g*100:'');
+  const kv=per==='100'?Math.round(num(k100)*10)/10:Math.round(num(m.k)*10)/10,pv=per==='100'?Math.round(num(p100)*10)/10:num(m.p);
+  return `<form class="card" id="mef" data-i="${i}" style="margin:8px 0;padding:12px;border:1.5px solid var(--goldink);box-shadow:none"><input type="hidden" name="per" value="${per}">
+ <label class="f">Name<input name="n" required value="${esc(m.n)}"></label>
+ <div class="meta" style="margin:10px 0 6px">The numbers below are</div>
+ <div class="chips"><button type="button" class="chip${per==='portion'?' on':''}" data-mper="portion">Per portion</button><button type="button" class="chip${per==='100'?' on':''}" data-mper="100">Per 100 g (from a label)</button></div>
+ <div class="stats" style="margin-top:8px"><label class="f"><span class="plab">kJ</span><input name="kj" inputmode="decimal" value="${kv?Math.round(kv*4.184):''}"></label><label class="f"><span class="plab">kcal</span><input name="k" inputmode="decimal" value="${kv||''}"></label><label class="f"><span class="plab">Protein (g)</span><input name="p" inputmode="decimal" value="${pv===''?'':pv}"></label></div>
+ <label class="f" style="margin-top:8px"><span id="glab">${per==='100'?'One portion weighs (g)':'One portion weighs (g, optional)'}</span><input name="g" inputmode="decimal" placeholder="e.g. 250" value="${m.g?esc(m.g):''}"></label>
+ <p class="meta" id="meline" style="margin:6px 0 0"></p>
  ${m.items?`<label class="f" style="margin-top:8px">What's in it<input name="items" value="${esc(m.items.join(', '))}"></label>`:''}
  <div class="g2" style="margin-top:10px"><button class="btn">Save</button><button type="button" class="btn ghost" data-editmeal="cancel">Cancel</button></div></form>`}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-editmeal]');if(!b)return;mealEdit=b.dataset.editmeal==='cancel'?-1:+b.dataset.editmeal;render();if(mealEdit>=0)setTimeout(()=>{const f=$('#mef');if(f){f.scrollIntoView({block:'center'});f.n.focus()}},0)});
-document.addEventListener('input',e=>{const t=e.target,f=t.form;if(!f||f.id!=='mef')return;const v=num(t.value);if(t.name==='kj')f.k.value=t.value.trim()?Math.round(v/4.184):'';else if(t.name==='k')f.kj.value=t.value.trim()?Math.round(v*4.184):''});
+function meVals(f){const per=f.per.value,k=num(f.k.value),p=num(f.p.value),g=num(f.g.value);
+  if(per==='100'){const G=g||100;return {per,k:Math.round(k*G/100),p:Math.round(p*G/10)/10,g:G,k100:k,p100:p}}
+  return {per,k:Math.round(k*10)/10,p:Math.round(p*10)/10,g:g||0,k100:g?Math.round(k/g*1000)/10:null,p100:g?Math.round(p/g*1000)/10:null}}
+function meLine(){const f=$('#mef');if(!f)return;const v=meVals(f),el=$('#meline');
+  el.textContent=f.per.value==='100'?`One ${v.g} g portion = ${v.k} kcal · ${v.p} g protein`:(v.g?`Per 100 g: ${v.k100} kcal · ${v.p100} g protein`:'Add the portion weight to also log this by grams.')}
+document.addEventListener('click',e=>{
+  const pb=e.target.closest('[data-mper]');
+  if(pb){const f=pb.form||$('#mef'),to=pb.dataset.mper;if(!f||f.per.value===to)return;const g=num(f.g.value);
+    if(g){const k=num(f.k.value),p=num(f.p.value),r=to==='100'?100/g:g/100;if(f.k.value.trim()){f.k.value=Math.round(k*r*10)/10;f.kj.value=Math.round(k*r*4.184)}if(f.p.value.trim())f.p.value=Math.round(p*r*10)/10}
+    f.per.value=to;f.querySelectorAll('[data-mper]').forEach(x=>x.classList.toggle('on',x.dataset.mper===to));$('#glab').textContent=to==='100'?'One portion weighs (g)':'One portion weighs (g, optional)';meLine();return}
+  const b=e.target.closest('[data-editmeal]');if(!b)return;mealEdit=b.dataset.editmeal==='cancel'?-1:+b.dataset.editmeal;render();if(mealEdit>=0)setTimeout(()=>{const f=$('#mef');if(f){f.scrollIntoView({block:'center'});meLine()}},0)});
+document.addEventListener('input',e=>{const t=e.target,f=t.form;if(!f||f.id!=='mef')return;const v=num(t.value);if(t.name==='kj')f.k.value=t.value.trim()?Math.round(v/4.184*10)/10:'';else if(t.name==='k')f.kj.value=t.value.trim()?Math.round(v*4.184):'';meLine()});
 document.addEventListener('submit',e=>{const f=e.target;if(f.id!=='mef')return;const m=(settings.meals||[])[+f.dataset.i];if(!m)return;
- const n=f.n.value.trim();if(!n){toast('Give it a name');return}m.n=n;m.k=num(f.k.value);m.p=Math.round(num(f.p.value)*10)/10;if(num(f.g.value)>0)m.g=num(f.g.value);else delete m.g;
+ const n=f.n.value.trim();if(!n){toast('Give it a name');return}const v=meVals(f);
+ if(v.per==='100'&&!num(f.g.value)){toast('Add how much one portion weighs');f.g.focus();return}
+ m.n=n;m.k=v.k;m.p=v.p;if(v.g)m.g=v.g;else delete m.g;m.per=v.per;if(v.k100!=null){m.k100=v.k100;m.p100=v.p100}else{delete m.k100;delete m.p100}
  if(f.items)m.items=f.items.value.split(',').map(x=>x.trim()).filter(Boolean);mealEdit=-1;saveSettings();render();toast('Saved '+n)});
 
 /* ---- portion picker for saved meals ---- */
