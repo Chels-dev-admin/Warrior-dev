@@ -147,6 +147,22 @@ a{color:var(--goldink)}
 .wkrow span{font-weight:600}
 .wkrow small{display:block;font-weight:400;color:var(--mute);font-size:13px}
 .btn[disabled]{opacity:.4}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.exx{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+.sug{font-size:13px;font-weight:600;color:var(--goldink)}
+.chip.restc{min-height:32px;padding:0 10px;font-size:13px;flex:none}
+.rt{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom));z-index:15;background:var(--hero);color:var(--heroink);border-radius:18px;padding:6px 8px 6px 16px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.28)}
+.rt[hidden]{display:none}
+.rt b{font-size:22px;font-variant-numeric:tabular-nums;min-width:4ch}
+.rt button{border:0;border-radius:12px;min-height:40px;padding:0 12px;background:rgba(255,255,255,.2);color:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.card.rem{padding:8px 14px}
+.remi{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
+.remi:first-child{border-top:0}
+.remi span{flex:1}
+.phf{margin:0;position:relative;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:var(--soft,#eee)}
+.phf img{width:100%;height:100%;object-fit:cover;display:block}
+.phnone{display:grid;place-items:center;color:var(--mute);font-size:14px}
+.phdel{position:absolute;top:6px;right:6px}
 </style>
 </head>
 <body>
@@ -166,6 +182,8 @@ a{color:var(--goldink)}
 </div></div>
 <div class="scan" id="rec" hidden><div class="scanin" id="recin"></div></div>
 <div class="scan" id="wk" hidden><div class="scanin" id="wkin"></div></div>
+<div class="scan" id="shop" hidden><div class="scanin" id="shopin"></div></div>
+<div class="rt" id="rt" hidden role="timer" aria-live="off"><span>Rest</span><b id="rtt">0:00</b><button data-rtx="30" aria-label="Add 30 seconds">+30</button><button data-rtx="stop">Stop</button></div>
 <div class="toast" id="toast"></div>
 <script>
 /* Test copies live in the Warrior-dev repo on the same github.io site, so they keep their own log and never touch the real one. */
@@ -287,7 +305,7 @@ function clean(){
 try{clean()}catch(e){settings=defaults();days={}}
 const persistLocal=()=>{try{localStorage.setItem(LOGKEY,JSON.stringify({settings,days}))}catch(e){logErr(e.message,'save')}};
 /* ---------- safety net: automatic backups kept on this phone, plus an error log ---------- */
-const APP_VER='2026.12.02';
+const APP_VER='2026.12.03';
 const BKKEY=LOGKEY+'-autobk',ERRKEY=LOGKEY+'-errors';
 function readJSON(k,f){try{const v=JSON.parse(localStorage.getItem(k));return v==null?f:v}catch(e){return f}}
 function logErr(msg,where){try{const L=readJSON(ERRKEY,[]);(Array.isArray(L)?L:[]).push({t:new Date().toISOString(),v:APP_VER,m:String(msg).slice(0,300),w:String(where||'').slice(0,120)});localStorage.setItem(ERRKEY,JSON.stringify(L.slice(-40)))}catch(e){}}
@@ -400,6 +418,7 @@ function vToday(){
    <button class="hbtn" data-wkopen="1">${(settings.weekPlans||{})[monOf(cur)]?'This week is changed · Edit':'Change this week\'s days'}</button>
    ${(()=>{const L=leftTxt(foodTot(cur),T);return `<div class="left" role="group" aria-label="Food left today"><div><b class="${L.k<0?'over':''}">${L.kl}</b><span>${L.ks}</span></div><div><b>${L.pl}</b><span>${L.ps}</span></div></div>`})()}
   </div></header><main class="wrap">`;
+  h+=remindersHTML(ci);
   // guidance
   const ph=ci&&!settings.hormonal?PH[ci.phase]:null;
   h+=`<section class="card call"><h2>Today's call</h2>`;
@@ -417,6 +436,7 @@ function vToday(){
     h+=S.ex.map(e=>{const v=ex[e[0]]||{},l=lastOf(e[0],cur);
       return `<div class="ex"><div class="exh"><b>${e[1]}</b><span class="rx">${rx(e,p)}</span></div>
       <div class="meta">${e[6]}${l?` · Last ${fmtDate(l.d,{day:'numeric',month:'short'})}: ${esc(l.w||'?')} kg × ${esc(l.r||'?')}`:''}</div>
+      ${exExtra(e,l,p,ci)}
       <div class="exin"><input inputmode="decimal" placeholder="kg" aria-label="${e[1]} weight in kg" data-ex="${e[0]}" data-f="w" value="${esc(v.w)}">
       <input placeholder="reps e.g. 7,7,6" aria-label="${e[1]} reps per set" data-ex="${e[0]}" data-f="r" value="${esc(v.r)}">
       <input type="checkbox" class="tick" aria-label="${e[1]} done" data-ex="${e[0]}" data-f="d" ${v.d?'checked':''}></div></div>`}).join('');
@@ -443,15 +463,14 @@ function vToday(){
    ${(dd.food||[]).length>1?`<details style="margin-top:10px"><summary class="meta" style="cursor:pointer;min-height:32px">Save several of these as one meal</summary><form id="combf" style="margin-top:6px">${dd.food.map((f,i)=>`<label class="li"><input type="checkbox" class="tick" name="c" value="${i}"><span>${esc(f.n)}</span></label>`).join('')}<div class="row" style="margin-top:8px"><input name="n" placeholder="Meal name, e.g. Usual breakfast" aria-label="Meal name" required style="flex:1"><button class="btn">Save meal</button></div></form></details>`:''}
    <form id="srchf" class="row" style="margin-top:12px"><input name="q" placeholder="Search foods, e.g. green apple" aria-label="Search foods" style="flex:1" enterkeyhint="search"><button class="btn">Search</button></form>
    <div class="g2" style="margin-top:8px"><button class="btn" data-act="scan">Scan barcode</button><button class="btn ghost" data-act="recipe">Recipe calculator</button></div>
+   <button class="btn ghost" data-act="shop" style="width:100%;margin-top:8px">Shopping list</button>
    ${(settings.recipes||[]).length?`<div class="meta" style="margin:12px 0 6px">My recipes: tap to log a serve</div><div class="chips">${settings.recipes.map((r,i)=>`<button class="chip" data-rlog="${i}">${esc(r.name)}<small>${Math.round(r.k100)} kcal/100g</small></button>`).join('')}</div>`:''}
    ${(settings.meals||[]).length?`<div class="meta" style="margin:12px 0 6px">My meals and snacks: tap to add</div><div class="chips">${settings.meals.map((m,i)=>`<button class="chip" data-mf="${i}">${esc(m.n)}<small>${Math.round(m.k)}/${Math.round(m.p)}g</small></button>`).join('')}</div>`:`<p class="meta" style="margin:12px 0 0">Tap ☆ on any food to save it to My meals, for one-tap logging next time.</p>`}
    <div class="meta" style="margin:12px 0 6px">Plan meals: tap to add</div>
    <div class="chips">${QUICK.map((q,i)=>`<button class="chip" data-qf="${i}">${q[0]}<small>${q[1]}/${q[2]}g</small></button>`).join('')}</div>
    <form class="addf" id="addf"><input name="n" placeholder="Food" aria-label="Food name" required style="grid-column:1/-1"><label class="f">kJ<input name="kj" inputmode="decimal" aria-label="Energy in kilojoules"></label><label class="f">kcal<input name="k" inputmode="decimal" aria-label="Calories"></label><label class="f">Protein g<input name="p" inputmode="decimal" aria-label="Protein grams"></label><p class="meta" style="grid-column:1/-1;margin:0">Type kJ from an Australian label and kcal fills in (kJ ÷ 4.184), or the other way round.</p><label class="li" style="grid-column:1/-1;border:0;padding:0"><input type="checkbox" class="tick" name="sv"><span>Also save to My meals</span></label><button class="btn" style="grid-column:1/-1">Add food</button></form></section>`;
   // body
-  h+=`<section class="card"><h2>Body &amp; recovery</h2><div class="g2">
-   ${[['water','Water (L)','decimal'],['steps','Steps','numeric'],['sleep','Sleep (h)','decimal'],['bw','Bodyweight (kg)','decimal']].map(([k,l,m])=>`<label class="f">${l}<input inputmode="${m}" data-d="${k}" value="${esc(dd[k])}"></label>`).join('')}
-   </div><p class="meta" style="margin-bottom:0">Weigh in 3 mornings a week. Compare averages within the same cycle phase.</p></section></main>`;
+  h+=bodyHTML(dd,T)+'</main>';
   return h;
 }
 function leftTxt(t,T){const k=Math.round(T.kcal-t.k),p=Math.round(T.protein-t.p);return {k,p,kl:k>=0?k.toLocaleString():Math.abs(k).toLocaleString(),ks:k>=0?'kcal left':'kcal over target',pl:p>0?p+' g':'Done',ps:p>0?'protein to go':'protein target hit'}}
@@ -492,6 +511,7 @@ function vProgress(){
     return `<div class="lift"><div><b>${n}</b><br><span class="meta">${a} → ${b} kg</span> ${pts.length>1?`<span class="up">${ch>=0?'+':''}${ch}%</span>`:''}</div>${spark(pts)}</div>`;
   }).join('');
   h+=`<section class="card"><h2>Main lifts</h2>${lifts}<p class="meta" style="margin-bottom:0">Check-ins at weeks 4, 8 and 12: you're on track if main lifts are up 10–20%.</p></section>`;
+  h+=checkinHTML()+photosHTML();
   // weekly table
   let rows='';
   for(let w=1;w<=12;w++){
@@ -510,6 +530,7 @@ function vProgress(){
     const av=a=>a.length?(a.reduce((x,y)=>x+y,0)/a.length):null;
     h+=`<section class="card"><h2>By cycle phase</h2><div class="scroll"><table><thead><tr><th>Phase</th><th>Days</th><th>Energy</th><th>Kcal</th><th>Done</th></tr></thead><tbody>${Object.keys(PH).map(k=>{const a=acc[k],e=av(a.en),kc=av(a.k);return `<tr><td><span style="color:${PH[k].col}">●</span> ${PH[k].label}</td><td>${a.n}</td><td>${e==null?'–':e.toFixed(1)}</td><td>${kc==null?'–':Math.round(kc)}</td><td>${a.s}</td></tr>`}).join('')}</tbody></table></div><p class="meta" style="margin-bottom:0">After 2–3 cycles this shows your own pattern, which matters more than any average.</p></section>`;
   }
+  h+=insightsHTML();
   return h+'</main>';
 }
 function vSetup(){
@@ -528,11 +549,13 @@ function vSetup(){
   <section class="card"><h2>My recipes</h2>${(settings.recipes||[]).map((r,i)=>`<div class="food"><span>${esc(r.name)}<br><small class="meta">${r.items.length} ingredients${r.serv?' · '+r.serv+' g serving':''}</small></span><em>${Math.round(r.k100)} kcal/100g</em><button class="x" data-redit="${i}" aria-label="Edit ${esc(r.name)}">✎</button></div>`).join('')||'<p class="empty">None yet. Use Recipe calculator on the Today screen.</p>'}<button class="btn ghost" data-act="recipe" style="margin-top:10px">New recipe</button></section>
   <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g</em><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
   ${Object.keys(settings.foods||{}).length?`<p class="meta" style="margin-bottom:0">${Object.keys(settings.foods).length} scanned products remembered for quick re-scanning.</p>`:''}</section>
+  ${otherHTML()}
   <section class="card"><h2>Import from Cronometer</h2>
   <p>On the Cronometer <b>website</b> (export isn't in its app), go to Settings &rarr; Account &rarr; Export Data, choose a date range, then <b>Export Servings</b> (each food) or <b>Daily Nutrition</b> (daily totals). Pick the downloaded file here.</p>
   <label class="btn ghost" style="display:inline-flex;align-items:center">Choose CSV file<input type="file" id="cronfile" accept=".csv,text/csv" style="display:none"></label>
   <p class="meta" style="margin-bottom:0">Re-importing the same days replaces the earlier Cronometer entries, so nothing doubles up. Foods you typed in yourself are kept.</p></section>
   <section class="card"><h2>Your data</h2><p>${syncNote}</p><div class="row"><button class="btn ghost" data-act="copy">Copy backup</button><button class="btn ghost" data-act="dl">Download backup</button></div>
+  <button class="btn" style="width:100%;margin-top:10px" data-act="sharebk">Save backup to Files or Google Drive</button><p class="meta">Opens your phone's share sheet: choose Save to Files (iCloud Drive) or Drive.${settings.lastBackup?` Last backup: ${fmtDate(settings.lastBackup,{day:'numeric',month:'short'})}.`:''}</p>
   ${bkHTML()}
   <h3 style="font-size:15px;margin:14px 0 6px">Restore</h3>
   <form id="restore"><textarea name="j" placeholder="Paste a backup here (from this app or the claude.ai version)" aria-label="Backup to restore"></textarea><button class="btn" style="margin-top:8px">Restore backup</button></form>
@@ -548,6 +571,7 @@ function render(){
     catch(err2){logErr(err2&&err2.message,'render retry '+view);html=`<main class="wrap" style="padding-top:24px"><section class="card"><h2>This page couldn't load</h2><p>Your log is still saved on this phone. Download a backup first, then try Back to today. If it still won't load, send Claude the message below.</p><p class="meta" style="word-break:break-word">${esc((err2&&err2.message)||err2)} · ${esc(view)} · ${esc(cur)}</p><div class="g2"><button class="btn" data-act="dl">Download backup</button><button class="btn ghost" data-go="today">Back to today</button></div><button class="btn ghost" style="margin-top:8px;width:100%" data-view="setup">Open Setup</button></section></main>`}
   }
   $('#app').innerHTML=html;
+  if(view==='progress')drawPhotos();
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
 }
 let pendingRender=false;
@@ -571,8 +595,8 @@ document.addEventListener('click',e=>{
   if(ds.delfood){const d=day(cur);d.food.splice(+ds.delfood,1);saveDay(cur);render();return}
   if(ds.delp){settings.periods=settings.periods.filter(x=>x!==ds.delp);saveSettings();render();return}
   if(ds.act==='period'){const i=settings.periods.indexOf(cur);if(i<0){settings.periods.push(cur);toast('Period start logged')}else settings.periods.splice(i,1);saveSettings();render();return}
-  if(ds.act==='dl'){const u=URL.createObjectURL(new Blob([JSON.stringify({settings,days})],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='warrior-log-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);return}
-  if(ds.act==='copy'){try{navigator.clipboard.writeText(JSON.stringify({settings,days})).then(()=>toast('Backup copied'),()=>toast('Copy was blocked'))}catch(err){toast('Copy was blocked')}return}
+  if(ds.act==='dl'){const u=URL.createObjectURL(new Blob([JSON.stringify({settings,days})],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='warrior-log-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();settings.lastBackup=today();saveSettings();setTimeout(()=>URL.revokeObjectURL(u),1000);return}
+  if(ds.act==='copy'){try{navigator.clipboard.writeText(JSON.stringify({settings,days})).then(()=>{settings.lastBackup=today();saveSettings();toast('Backup copied')},()=>toast('Copy was blocked'))}catch(err){toast('Copy was blocked')}return}
 });
 document.addEventListener('input',e=>{
   const t=e.target,ds=t.dataset;
@@ -857,6 +881,214 @@ document.addEventListener('submit',e=>{
   else if(f.id==='srch2'){e.preventDefault();stopCam();$('#scanbox').hidden=true;smsg('');runSearch(f.q.value,'#scanres','pick')}
   else if(f.id==='rsrch'){e.preventDefault();runSearch(f.q.value,'#rres','rpick')}
   else if(f.id==='rman'){e.preventDefault();const k=num(f.k.value);if(!k||!num(f.g.value)){toast('Add grams and kcal or kJ per 100 g');return}rec.items.push({n:f.n.value.trim(),g:f.g.value,k100:k,p100:num(f.p.value)});drawRec()}
+});
+
+/* ================= v2026.12.03 features ================= */
+const fmtS=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+/* ---- 2. rest timer ---- */
+function restSecs(note){
+  const m=String(note||'').match(/(\d+)(?:\s*[–-]\s*(\d+))?\s*min/);if(m)return Math.round((+m[1]+(+(m[2]||m[1])))/2*60);
+  const s=String(note||'').match(/(\d+)\s*s\b/);return s?+s[1]:90;
+}
+let rtEnd=0,rtInt=null,rtCtx=null;
+function rtStart(sec){
+  try{rtCtx=rtCtx||new (window.AudioContext||window.webkitAudioContext)();rtCtx.resume&&rtCtx.resume()}catch(e){}
+  rtEnd=Date.now()+sec*1000;$('#rt').hidden=false;rtTick();clearInterval(rtInt);rtInt=setInterval(rtTick,250);
+}
+function rtStop(){clearInterval(rtInt);rtInt=null;$('#rt').hidden=true}
+function rtBeep(){try{const c=rtCtx;if(!c)return;[0,.25,.5].forEach(t=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.25,c.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+t+.2);o.connect(g);g.connect(c.destination);o.start(c.currentTime+t);o.stop(c.currentTime+t+.2)})}catch(e){}}
+function rtTick(){
+  const left=(rtEnd-Date.now())/1000;
+  if(left<=0){rtStop();rtBeep();try{navigator.vibrate&&navigator.vibrate([250,120,250])}catch(e){}toast('Rest done. Next set');return}
+  $('#rtt').textContent=fmtS(left);
+}
+/* ---- 4. weight suggestion ---- */
+function sugText(e,l,p,ci){
+  if(!l||!isFinite(parseFloat(l.w)))return '';
+  const w=parseFloat(l.w),reps=String(l.r||'').split(/[^\d]+/).filter(Boolean).map(Number);
+  const rr=String(rx(e,p)).match(/(\d+)\s*[–-]\s*(\d+)/),lo=rr?+rr[1]:null,hi=rr?+rr[2]:null;
+  const r1=x=>Math.round(x*4)/4,kg=x=>(Math.round(x*2)/2)+' kg';
+  if(p&&p.deload)return `Deload: about ${kg(w*.7)}`;
+  if(ci&&!settings.hormonal&&(ci.phase==='period'||ci.late))return `Hold at ${kg(w)} today`;
+  if(!reps.length||!hi)return `Same weight, aim for 1 more rep`;
+  if(reps.every(x=>x>=hi))return `Try ${kg(w+2.5)} (or the next dumbbell up)`;
+  if(lo&&reps.some(x=>x<lo))return `Stay at ${kg(w)} until every set hits ${lo}`;
+  return `Stay at ${kg(w)}, add a rep where you can`;
+}
+function exExtra(e,l,p,ci){
+  const s=sugText(e,l,p,ci),r=restSecs(e[6]);
+  return `<div class="exx">${s?`<span class="sug">${esc(s)}</span>`:'<span></span>'}<button class="chip restc" data-rest="${r}" aria-label="Start ${fmtS(r)} rest timer">⏱ ${fmtS(r)}</button></div>`;
+}
+/* ---- 5. water and steps ---- */
+function waterGoal(T){const m=String(T.water).match(/[\d.]+/);return m?+m[0]:2.5}
+function bodyHTML(dd,T){
+  const wl=num(dd.water),wg=waterGoal(T),st=num(dd.steps),sg=num(settings.stepGoal)||8000;
+  const bar=(v,m)=>`<div class="bar"><i style="width:${Math.min(100,m?v/m*100:0).toFixed(0)}%"></i></div>`;
+  return `<section class="card"><h2>Body &amp; recovery</h2>
+   <div class="tot"><span>Water</span><b>${wl.toFixed(2).replace(/\.?0+$/,'')||0} / ${T.water}</b></div>${bar(wl,wg)}
+   <div class="row" style="margin-bottom:12px"><button class="btn ghost" data-water="-0.25" aria-label="Remove a glass">−</button><button class="btn" style="flex:1" data-water="0.25">+ Glass (250 ml)</button><button class="btn ghost" data-water="0.6">+ Bottle</button></div>
+   <div class="tot"><span>Steps</span><b>${st.toLocaleString()} / ${sg.toLocaleString()}</b></div>${bar(st,sg)}
+   <div class="g2"><label class="f">Steps<input inputmode="numeric" data-d="steps" value="${esc(dd.steps)}"></label><label class="f">Sleep (h)<input inputmode="decimal" data-d="sleep" value="${esc(dd.sleep)}"></label><label class="f">Bodyweight (kg)<input inputmode="decimal" data-d="bw" value="${esc(dd.bw)}"></label></div>
+   <p class="meta" style="margin-bottom:0">Weigh in 3 mornings a week. Compare averages within the same cycle phase.</p></section>`;
+}
+/* ---- 7. reminders (shown inside the app) ---- */
+function remindersHTML(ci){
+  if(cur!==today())return '';
+  const R=[],dis=settings.dismiss||{},td=today(),hr=new Date().getHours();
+  const add=(k,t)=>{if(dis[k]!==td)R.push([k,t])};
+  if(!settings.hormonal&&settings.periods.length){const last=[...settings.periods].sort().pop(),next=addDays(last,cycleLen()),dl=diff(next,td);
+    if(dl>=0&&dl<=2)add('period',`Period likely ${dl===0?'today':dl===1?'tomorrow':'in 2 days'}. Tap "Period started this day" when it arrives.`);
+    else if(dl<0&&dl>=-5)add('period',`Your period may be late (expected ${fmtDate(next,{day:'numeric',month:'short'})}). Log it when it starts.`)}
+  const t=foodTot(td),T=targets(ci);
+  if(hr>=19&&t.k<T.kcal*.5)add('dinner',`Only ${Math.round(t.k)} kcal logged today. Don't forget dinner.`);
+  if(hr>=17&&t.p<T.protein*.6)add('protein',`${Math.round(T.protein-t.p)} g protein to go. A shake, tuna or prawns would close it.`);
+  const lastCi=Object.keys(days).filter(d=>days[d]&&(days[d].waist||days[d].hip)).sort().pop();
+  if(!lastCi||diff(td,lastCi)>=7)add('checkin','Weekly check-in due: log your weight, waist and hips on the 12 weeks tab.');
+  if(Object.keys(days).length>=5&&(!settings.lastBackup||diff(td,settings.lastBackup)>=21))add('backup',`It's been ${settings.lastBackup?diff(td,settings.lastBackup)+' days':'a while'} since your last backup. Setup → Save backup to Files.`);
+  if(!R.length)return '';
+  return `<section class="card rem">${R.map(([k,t])=>`<div class="remi"><span>${esc(t)}</span><button class="x" data-rem="${k}" aria-label="Dismiss for today">×</button></div>`).join('')}</section>`;
+}
+/* ---- 1. weekly check-in ---- */
+function lineSVG(series,unit){
+  const all=series.flatMap(s=>s.pts);if(all.length<2)return '';
+  const x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0])),W=320,H=110;
+  const out=series.map(s=>{if(s.pts.length<2)return '';const ys=s.pts.map(p=>p[1]),y0=Math.min(...ys),y1=Math.max(...ys);
+    const sx=x=>8+(x-x0)/((x1-x0)||1)*(W-16),sy=y=>H-12-(y-y0)/((y1-y0)||1)*(H-30);
+    return `<polyline fill="none" stroke="${s.col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${s.pts.map(p=>sx(p[0]).toFixed(1)+','+sy(p[1]).toFixed(1)).join(' ')}"/>`}).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;margin:6px 0" role="img" aria-label="Trend chart">${out}</svg>`;
+}
+function checkinHTML(){
+  const td=today(),D=Object.keys(days).sort();
+  const pick=k=>D.filter(d=>isFinite(parseFloat(days[d][k]))).map(d=>[d,parseFloat(days[d][k])]);
+  const bw=pick('bw'),wa=pick('waist'),hp=pick('hip');
+  const avg7=bw.map(([d])=>{const w=bw.filter(([e])=>e<=d&&diff(d,e)<7).map(x=>x[1]);return [parse(d).getTime(),w.reduce((a,b)=>a+b,0)/w.length]});
+  const ch=(a,u)=>a.length>1?`${a[0][1]} → ${a[a.length-1][1]} ${u} (${(a[a.length-1][1]-a[0][1]>=0?'+':'')}${(a[a.length-1][1]-a[0][1]).toFixed(1)})`:a.length?`${a[0][1]} ${u}`:'–';
+  const tdd=days[td]||{};
+  return `<section class="card"><h2>Weekly check-in</h2>
+   <form id="cif"><div class="stats"><label class="f">Weight (kg)<input name="bw" inputmode="decimal" value="${esc(tdd.bw||'')}"></label><label class="f">Waist (cm)<input name="waist" inputmode="decimal" value="${esc(tdd.waist||'')}"></label><label class="f">Hips (cm)<input name="hip" inputmode="decimal" value="${esc(tdd.hip||'')}"></label></div>
+   <label class="f" style="margin-top:8px">Date<input type="date" name="d" value="${td}"></label><button class="btn" style="width:100%;margin-top:10px">Save check-in</button></form>
+   <p class="meta">Measure first thing in the morning: waist at the belly button, hips at the widest point. Same day each week, ideally the same cycle phase too.</p>
+   ${lineSVG([{pts:avg7,col:'var(--p2)'},{pts:wa.map(([d,v])=>[parse(d).getTime(),v]),col:'var(--p4)'},{pts:hp.map(([d,v])=>[parse(d).getTime(),v]),col:'var(--p3)'}])}
+   <div class="legend" style="margin-top:0"><span><i style="background:var(--p2)"></i>Weight (7-day average)</span><span><i style="background:var(--p4)"></i>Waist</span><span><i style="background:var(--p3)"></i>Hips</span></div>
+   <table style="margin-top:10px"><tbody><tr><td>Weight</td><td>${ch(bw,'kg')}</td></tr><tr><td>Waist</td><td>${ch(wa,'cm')}</td></tr><tr><td>Hips</td><td>${ch(hp,'cm')}</td></tr></tbody></table>
+   <p class="meta" style="margin-bottom:0">Waist down and weight steady means you're swapping fat for muscle. That's the goal.</p></section>`;
+}
+/* ---- 3. progress photos (kept in this phone's browser storage, not in backups) ---- */
+const PDB=LOGKEY+'-photos';
+function pdb(){return new Promise((ok,no)=>{const r=indexedDB.open(PDB,1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function pAll(){const db=await pdb();return new Promise((ok,no)=>{const q=db.transaction('p').objectStore('p').getAll();q.onsuccess=()=>ok(q.result||[]);q.onerror=()=>no(q.error)})}
+async function pPut(o){const db=await pdb();return new Promise((ok,no)=>{const t=db.transaction('p','readwrite');t.objectStore('p').put(o);t.oncomplete=ok;t.onerror=()=>no(t.error)})}
+async function pDel(id){const db=await pdb();return new Promise((ok,no)=>{const t=db.transaction('p','readwrite');t.objectStore('p').delete(id);t.oncomplete=ok;t.onerror=()=>no(t.error)})}
+function shrink(file){return new Promise((ok,no)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const m=900,s=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.8))};img.onerror=()=>{URL.revokeObjectURL(u);no(new Error('Could not read that photo'))};img.src=u})}
+let phSel={a:null,b:null,pose:'Front'};
+function photosHTML(){return `<section class="card"><h2>Progress photos</h2><div id="phbox"><p class="empty">Loading…</p></div></section>`}
+async function drawPhotos(){
+  const box=$('#phbox');if(!box)return;let P=[];
+  try{P=await pAll()}catch(e){box.innerHTML='<p class="empty">Photos can\'t be stored in this browser.</p>';logErr(e.message,'photos');return}
+  const dates=[...new Set(P.map(x=>x.d))].sort();
+  if(!phSel.a)phSel.a=dates[0];if(!phSel.b)phSel.b=dates[dates.length-1];
+  const get=(d,pose)=>P.find(x=>x.d===d&&x.pose===pose);
+  const sel=(k)=>`<select data-phsel="${k}" aria-label="Compare date">${dates.map(d=>`<option value="${d}"${phSel[k]===d?' selected':''}>${fmtDate(d,{day:'numeric',month:'short'})}</option>`).join('')}</select>`;
+  const img=(d)=>{const x=get(d,phSel.pose);return x?`<figure class="phf"><img src="${x.src}" alt="${phSel.pose} ${d}"><button class="x phdel" data-phdel="${x.id}" aria-label="Delete photo">×</button></figure>`:'<div class="phf phnone">No photo</div>'};
+  box.innerHTML=`<p class="meta" style="margin-top:0">Front, side and back every 2 weeks, same light, same spot. Photos stay on this phone and aren't included in backups.</p>
+   <div class="row"><select id="phpose" aria-label="Pose for new photo">${['Front','Side','Back'].map(p=>`<option value="${p}">Pose: ${p}</option>`).join('')}</select><label class="btn" style="flex:1;display:grid;place-items:center">Add photo<input type="file" accept="image/*" id="phfile" hidden></label></div>
+   ${dates.length?`<div class="chips" style="margin:12px 0 8px">${['Front','Side','Back'].map(p=>`<button class="chip${phSel.pose===p?' on':''}" data-phpose="${p}">${p}</button>`).join('')}</div>
+   <div class="g2">${sel('a')}${sel('b')}</div><div class="g2" style="margin-top:8px">${img(phSel.a)}${img(phSel.b)}</div>`:'<p class="empty" style="margin-top:10px">No photos yet.</p>'}`;
+}
+/* ---- 6. cycle insights ---- */
+function insightsHTML(){
+  if(settings.hormonal)return '';
+  const tdy=today(),A={};Object.keys(PH).forEach(k=>A[k]={n:0,en:[],k:[],p:[],sl:[],str:[],sym:{}});
+  const liftAvg={};LIFTS.forEach(([k])=>{const v=Object.keys(days).map(d=>days[d].ex&&days[d].ex[k]&&parseFloat(days[d].ex[k].w)).filter(x=>isFinite(x)&&x>0);liftAvg[k]=v.length?v.reduce((a,b)=>a+b,0)/v.length:null});
+  Object.keys(days).forEach(d=>{const ci=cycleInfo(d);if(!ci||d>tdy)return;const dd=days[d],a=A[ci.phase];a.n++;
+    if(dd.energy)a.en.push(+dd.energy);if((dd.food||[]).length){const t=foodTot(d);a.k.push(t.k);a.p.push(t.p)}
+    if(isFinite(parseFloat(dd.sleep)))a.sl.push(parseFloat(dd.sleep));
+    LIFTS.forEach(([k])=>{const w=dd.ex&&dd.ex[k]&&parseFloat(dd.ex[k].w);if(isFinite(w)&&w>0&&liftAvg[k])a.str.push(w/liftAvg[k]*100)});
+    (dd.sym||[]).forEach(s=>{if(s!=='Great')a.sym[s]=(a.sym[s]||0)+1})});
+  const av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,ok=Object.keys(PH).filter(k=>A[k].n>=4);
+  if(ok.length<2)return `<section class="card"><h2>Cycle insights</h2><p class="empty">Log energy, food and lifts for a full cycle and this will show how each phase treats you.</p></section>`;
+  const best=(f,hi)=>{const r=ok.map(k=>[k,f(A[k])]).filter(x=>x[1]!=null);if(r.length<2)return null;r.sort((a,b)=>hi?b[1]-a[1]:a[1]-b[1]);return r[0]};
+  const lines=[],L=k=>PH[k].label.toLowerCase();
+  const e1=best(a=>av(a.en),true),e2=best(a=>av(a.en),false);if(e1&&e2&&e1[0]!==e2[0])lines.push(`Energy peaks in your ${L(e1[0])} phase (${e1[1].toFixed(1)}/10) and dips in ${L(e2[0])} (${e2[1].toFixed(1)}/10).`);
+  const s1=best(a=>av(a.str),true);if(s1)lines.push(`You lift heaviest in your ${L(s1[0])} phase (${Math.round(s1[1])}% of your average). Plan PR attempts there.`);
+  const k1=best(a=>av(a.k),true);if(k1)lines.push(`You eat the most in your ${L(k1[0])} phase (about ${Math.round(k1[1])} kcal a day).`);
+  ok.forEach(k=>{const top=Object.entries(A[k].sym).sort((a,b)=>b[1]-a[1])[0];if(top&&top[1]>=2)lines.push(`${PH[k].label}: "${top[0]}" comes up most (${top[1]} days).`)});
+  return `<section class="card"><h2>Cycle insights</h2>${lines.map(t=>`<p style="margin:6px 0">${esc(t)}</p>`).join('')}
+   <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Phase</th><th>Protein</th><th>Sleep</th><th>Strength</th></tr></thead><tbody>${Object.keys(PH).map(k=>{const a=A[k],p=av(a.p),s=av(a.sl),st=av(a.str);return `<tr><td><span style="color:${PH[k].col}">●</span> ${PH[k].label}</td><td>${p==null?'–':Math.round(p)+' g'}</td><td>${s==null?'–':s.toFixed(1)+' h'}</td><td>${st==null?'–':Math.round(st)+'%'}</td></tr>`}).join('')}</tbody></table></div>
+   <p class="meta" style="margin-bottom:0">Strength is your main-lift weights compared with your own average. Patterns get reliable after 2–3 cycles.</p></section>`;
+}
+/* ---- 8. shopping list ---- */
+const shopL=()=>Array.isArray(settings.shop)?settings.shop:(settings.shop=[]);
+function shopAdd(n,g){n=String(n||'').trim();if(!n)return;const L=shopL(),x=L.find(i=>i.n.toLowerCase()===n.toLowerCase()&&!i.done);if(x){if(g)x.g=(num(x.g)+g)}else L.push({n,g:g||0,done:false})}
+function openShop(){$('#shop').hidden=false;document.body.style.overflow='hidden';drawShop()}
+function closeShop(){$('#shop').hidden=true;document.body.style.overflow=''}
+function drawShop(){
+  const L=shopL(),R=settings.recipes||[],M=settings.meals||[];
+  $('#shopin').innerHTML=`<div class="scanhead"><h2>Shopping list</h2><button class="x" data-shopx="close" aria-label="Close">×</button></div>
+  <div class="card">${L.length?L.map((x,i)=>`<label class="li"><input type="checkbox" class="tick" data-shoptick="${i}" ${x.done?'checked':''}><span style="${x.done?'text-decoration:line-through;opacity:.55':''}">${esc(x.n)}${x.g?` <small class="meta">· ${Math.round(x.g)} g</small>`:''}</span><button class="x" data-shopdel="${i}" aria-label="Remove ${esc(x.n)}">×</button></label>`).join(''):'<p class="empty">Your list is empty. Add items, recipes or saved meals below.</p>'}
+   <form id="shopadd" class="row" style="margin-top:10px"><input name="n" placeholder="Add an item" style="flex:1" aria-label="Item"><button class="btn">Add</button></form>
+   ${L.length?`<div class="g2" style="margin-top:10px"><button class="btn ghost" data-shopx="copy">Copy list</button><button class="btn ghost" data-shopx="clear">Clear ticked</button></div>`:''}</div>
+  ${R.length?`<div class="card"><h2 style="font-size:16px">Add a recipe's ingredients</h2><div class="chips">${R.map((r,i)=>`<button class="chip" data-shoprec="${i}">${esc(r.name)}</button>`).join('')}</div><p class="meta" style="margin-bottom:0">Tap twice to make it twice; grams add up.</p></div>`:''}
+  ${M.length?`<div class="card"><h2 style="font-size:16px">Add a saved meal</h2><div class="chips">${M.map((m,i)=>`<button class="chip" data-shopmeal="${i}">${esc(m.n)}</button>`).join('')}</div></div>`:''}`;
+}
+/* ---- 9. backup to Files / Google Drive (share sheet) ---- */
+async function shareBackup(){
+  const name='warrior-backup-'+today()+'.json',txt=JSON.stringify({settings,days});
+  try{const f=new File([txt],name,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Warrior backup'});settings.lastBackup=today();saveSettings();toast('Backup saved');render();return}
+  }catch(e){if(e&&e.name==='AbortError')return;logErr(e.message,'shareBackup')}
+  const u=URL.createObjectURL(new Blob([txt],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  settings.lastBackup=today();saveSettings();toast('Backup downloaded');render();
+}
+/* ---- 10. share meals, recipes and scanned foods with the other app (same site, so its storage is readable) ---- */
+const OTHER={'wg-log':['wg2-log','Mini-warrior'],'wg2-log':['wg-log','Warrior'],'wgdev-log':['wg2dev-log','Mini-warrior (test)'],'wg2dev-log':['wgdev-log','Warrior (test)']}[LOGKEY];
+function otherData(){try{const o=JSON.parse(localStorage.getItem(OTHER[0])||'null');return o&&o.settings?o.settings:null}catch(e){return null}}
+function otherHTML(){
+  if(!OTHER)return '';const o=otherData();
+  if(!o)return `<section class="card"><h2>Share with ${OTHER[1]}</h2><p class="empty">${OTHER[1]} hasn't been used on this phone yet.</p></section>`;
+  const have=new Set([...(settings.meals||[]).map(m=>m.n.toLowerCase()),...(settings.recipes||[]).map(r=>r.name.toLowerCase())]);
+  const nm=(o.meals||[]).filter(m=>m&&m.n&&!have.has(m.n.toLowerCase())).length,nr=(o.recipes||[]).filter(r=>r&&r.name&&!have.has(r.name.toLowerCase())).length,nf=Object.keys(o.foods||{}).filter(k=>!foods()[k]).length;
+  return `<section class="card"><h2>Share with ${OTHER[1]}</h2><p>${OTHER[1]} on this phone has <b>${nm}</b> meal${nm===1?'':'s'}, <b>${nr}</b> recipe${nr===1?'':'s'} and <b>${nf}</b> scanned food${nf===1?'':'s'} you don't have yet.</p>
+   <button class="btn ghost" style="width:100%" data-act="importother"${nm+nr+nf?'':' disabled'}>Copy them into this app</button><p class="meta" style="margin-bottom:0">Copies only meals, recipes and scanned foods. Your food log, workouts and cycle stay separate.</p></section>`;
+}
+function importOther(){
+  const o=otherData();if(!o)return;autoBackup('before restore');
+  const have=new Set([...(settings.meals||[]).map(m=>m.n.toLowerCase()),...(settings.recipes||[]).map(r=>r.name.toLowerCase())]);let n=0;
+  (o.meals||[]).forEach(m=>{if(m&&m.n&&!have.has(m.n.toLowerCase())){(settings.meals||(settings.meals=[])).push(JSON.parse(JSON.stringify(m)));n++}});
+  (o.recipes||[]).forEach(r=>{if(r&&r.name&&!have.has(r.name.toLowerCase())){(settings.recipes||(settings.recipes=[])).push(JSON.parse(JSON.stringify(r)));n++}});
+  Object.entries(o.foods||{}).forEach(([k,v])=>{if(!foods()[k]){foods()[k]=v;n++}});
+  clean();saveSettings();render();toast(`Copied ${n} item${n===1?'':'s'} from ${OTHER[1]}`);
+}
+/* ---- shared handlers ---- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-rest],[data-rtx],[data-water],[data-rem],[data-shopx],[data-shopdel],[data-shoprec],[data-shopmeal],[data-phpose],[data-phdel],[data-act="shop"],[data-act="sharebk"],[data-act="importother"]');if(!b)return;
+  const d=b.dataset;
+  if(d.rest){rtStart(+d.rest)}
+  else if(d.rtx){if(d.rtx==='stop')rtStop();else{rtEnd+= +d.rtx*1000;rtTick()}}
+  else if(d.water){const x=day(cur);x.water=String(Math.max(0,Math.round((num(x.water)+ +d.water)*100)/100));saveDay(cur);render()}
+  else if(d.rem){(settings.dismiss||(settings.dismiss={}))[d.rem]=today();saveSettings();render()}
+  else if(d.act==='shop')openShop();
+  else if(d.act==='sharebk')shareBackup();
+  else if(d.act==='importother')importOther();
+  else if(d.shopx==='close')closeShop();
+  else if(d.shopx==='clear'){settings.shop=shopL().filter(x=>!x.done);saveSettings();drawShop()}
+  else if(d.shopx==='copy'){const t=shopL().filter(x=>!x.done).map(x=>'- '+x.n+(x.g?` (${Math.round(x.g)} g)`:'')).join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('List copied'),()=>toast('Couldn\'t copy'))}
+  else if(d.shopdel!=null){e.preventDefault();shopL().splice(+d.shopdel,1);saveSettings();drawShop()}
+  else if(d.shoprec!=null){const r=(settings.recipes||[])[+d.shoprec];if(r){(r.items||[]).forEach(i=>shopAdd(i.n,num(i.g)));saveSettings();drawShop();toast('Added '+r.name)}}
+  else if(d.shopmeal!=null){const m=(settings.meals||[])[+d.shopmeal];if(m){(m.items&&m.items.length?m.items:[m.n]).forEach(n=>shopAdd(n,0));saveSettings();drawShop();toast('Added '+m.n)}}
+  else if(d.phpose){phSel.pose=d.phpose;drawPhotos()}
+  else if(d.phdel){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='?';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='×'}},3000);return}pDel(+d.phdel).then(drawPhotos)}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.shoptick!=null){const x=shopL()[+t.dataset.shoptick];if(x){x.done=t.checked;saveSettings();drawShop()}}
+  else if(t.dataset.phsel){phSel[t.dataset.phsel]=t.value;drawPhotos()}
+  else if(t.id==='phfile'&&t.files[0]){const f=t.files[0];toast('Saving photo…');shrink(f).then(src=>pPut({id:Date.now(),d:today(),pose:$('#phpose').value,src})).then(()=>{phSel.b=today();drawPhotos();toast('Photo saved')}).catch(err=>{logErr(err.message,'photo');toast(err.message)})}
+});
+document.addEventListener('submit',e=>{
+  const f=e.target;
+  if(f.id==='cif'){const d=f.d.value||today(),x=day(d);['bw','waist','hip'].forEach(k=>{if(f[k].value.trim())x[k]=f[k].value.trim()});saveDay(d);render();toast('Check-in saved')}
+  else if(f.id==='shopadd'){shopAdd(f.n.value,0);saveSettings();drawShop();setTimeout(()=>{const i=$('#shopadd [name=n]');i&&i.focus()},0)}
 });
 
 render();
