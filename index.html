@@ -614,8 +614,10 @@ document.addEventListener('change',e=>{
 let stream=null,zx=null,scanning=false,scanCur=null;
 const smsg=t=>{$('#scanmsg').textContent=t};
 const foods=()=>settings.foods||(settings.foods={});
+let scanFor=null; // 'recipe' when scanning an ingredient for the recipe calculator
+function openScanRecipe(){scanFor='recipe';$('#scan').style.zIndex=30;openScan();$('#scantitle').textContent='Scan an ingredient'}
 function openScan(){$('#scantitle').textContent='Scan a barcode';$('#scan').hidden=false;$('#scanres').innerHTML='';$('#scanbox').hidden=false;document.body.style.overflow='hidden';startCam()}
-function closeScan(){stopCam();$('#scan').hidden=true;document.body.style.overflow=''}
+function closeScan(){stopCam();$('#scan').hidden=true;$('#scan').style.zIndex='';scanFor=null;document.body.style.overflow=rec?'hidden':''}
 function loadZX(){return window.ZXing?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
 async function startCam(){
   const v=$('#scanv');smsg('Starting camera…');
@@ -672,10 +674,10 @@ function showProduct(code,prod){
   smsg(prod.src==='off'||prod.src==='Open Food Facts'?'From Open Food Facts. Check it against the label.':prod.src==='Typical'?'Typical values: a generic average, so close enough for whole foods.':prod.src==='recipe'||prod.src==='Recipe'?'From your recipe.':'From your saved foods.');
   $('#scanres').innerHTML=`<div class="card"><h2 style="font-family:Figtree,sans-serif;font-size:18px">${esc(prod.name)}</h2>
    <p class="meta">Per 100 g: ${Math.round(prod.k100)} kcal (${Math.round(prod.k100*4.184)} kJ) · ${prod.p100!=null?(+prod.p100).toFixed(1)+' g protein':'protein unknown'}${prod.servTxt?' · Serving: '+esc(prod.servTxt):''}</p>
-   <label class="f">Amount eaten (g or ml)<input id="amt" inputmode="decimal" value="${g}"></label>
+   <label class="f">${scanFor==='recipe'?'Amount used in the recipe (g, raw)':'Amount eaten (g or ml)'}<input id="amt" inputmode="decimal" value="${g}"></label>
    <div class="chips" style="margin-top:8px">${prod.serv?`<button class="chip" data-amt="${prod.serv}">1 serving · ${prod.serv} g</button><button class="chip" data-amt="${prod.serv*2}">2 servings</button>`:''}<button class="chip" data-amt="100">100 g</button></div>
    <p id="calc" style="font-weight:600;margin:12px 0"></p>
-   <div class="row"><button class="btn" data-act="scanadd" style="flex:1">Add to ${cur===today()?'today':fmtDate(cur)}</button>${code?'<button class="btn ghost" data-act="scanedit">Fix values</button>':''}</div>
+   <div class="row">${scanFor==='recipe'?'<button class="btn" data-act="scanrec" style="flex:1">Add to recipe</button>':`<button class="btn" data-act="scanadd" style="flex:1">Add to ${cur===today()?'today':fmtDate(cur)}</button>`}${code?'<button class="btn ghost" data-act="scanedit">Fix values</button>':''}</div>
    <button class="btn ghost" data-act="scanagain" style="width:100%;margin-top:8px">Scan a barcode</button></div>`;
   calcAmt();
 }
@@ -695,6 +697,8 @@ function showManual(code,pre){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const a=b.dataset.act;
   if(a==='scan')openScan();
+  else if(a==='rscan')openScanRecipe();
+  else if(a==='scanrec'&&scanCur&&scanCur.prod&&rec){const pr=scanCur.prod,g=num($('#amt').value)||pr.serv||100;rec.items.push({n:pr.name,g,k100:pr.k100,p100:pr.p100});closeScan();drawRec();toast('Added '+pr.name)}
   else if(a==='scanclose')closeScan();
   else if(a==='scanagain'){$('#scantitle').textContent='Scan a barcode';$('#scanres').innerHTML='';$('#scanbox').hidden=false;startCam()}
   else if(a==='scanedit'&&scanCur)showManual(scanCur.code,scanCur.prod);
@@ -779,7 +783,7 @@ function drawRec(){
   <label class="f" style="margin-top:10px">Recipe name<input id="rname" value="${esc(rec.name)}" placeholder="e.g. Turkey bolognese"></label>
   <div class="card"><h2 style="font-size:16px">Ingredients <span class="meta" style="font-family:Figtree,sans-serif">(raw weights)</span></h2>
   ${rec.items.map((x,i)=>`<div class="ing"><div>${esc(x.n)}<small>${Math.round(x.k100*num(x.g)/100)} kcal · ${((x.p100||0)*num(x.g)/100).toFixed(1)} g protein</small></div><input inputmode="decimal" data-rg="${i}" value="${esc(x.g)}" aria-label="${esc(x.n)} grams"><button class="x" data-rdel="${i}" aria-label="Remove ${esc(x.n)}">×</button></div>`).join('')||'<p class="empty">Search below to add each ingredient, then set its weight in grams.</p>'}
-  <form id="rsrch" class="row" style="margin-top:10px"><input name="q" placeholder="Add ingredient: search, e.g. lean mince" style="flex:1" enterkeyhint="search" aria-label="Search ingredient"><button class="btn">Search</button></form>
+  <form id="rsrch" class="row" style="margin-top:10px"><input name="q" placeholder="e.g. lean mince" style="flex:1" enterkeyhint="search" aria-label="Search ingredient"><button class="btn">Search</button><button type="button" class="btn ghost" data-act="rscan" aria-label="Scan an ingredient's barcode">Scan</button></form>
   <div id="rres"></div>
   <details style="margin-top:8px"><summary class="meta" style="cursor:pointer;min-height:32px">Enter an ingredient from its label</summary>
    <form id="rman" style="margin-top:6px"><input name="n" placeholder="Ingredient name" required>
