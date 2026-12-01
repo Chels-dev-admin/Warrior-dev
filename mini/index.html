@@ -289,7 +289,26 @@ function clean(){
   }
 }
 try{clean()}catch(e){settings=defaults();days={}}
-const persistLocal=()=>{try{localStorage.setItem(LOGKEY,JSON.stringify({settings,days}))}catch(e){}};
+const persistLocal=()=>{try{localStorage.setItem(LOGKEY,JSON.stringify({settings,days}))}catch(e){logErr(e.message,'save')}};
+/* ---------- safety net: automatic backups kept on this phone, plus an error log ---------- */
+const APP_VER='2026.12.02';
+const BKKEY=LOGKEY+'-autobk',ERRKEY=LOGKEY+'-errors';
+function readJSON(k,f){try{const v=JSON.parse(localStorage.getItem(k));return v==null?f:v}catch(e){return f}}
+function logErr(msg,where){try{const L=readJSON(ERRKEY,[]);(Array.isArray(L)?L:[]).push({t:new Date().toISOString(),v:APP_VER,m:String(msg).slice(0,300),w:String(where||'').slice(0,120)});localStorage.setItem(ERRKEY,JSON.stringify(L.slice(-40)))}catch(e){}}
+window.addEventListener('error',e=>logErr(e.message,String(e.filename||'').split('/').pop()+':'+e.lineno));
+window.addEventListener('unhandledrejection',e=>logErr((e.reason&&e.reason.message)||e.reason,'promise'));
+function autoBackup(why){
+  try{
+    const raw=localStorage.getItem(LOGKEY);if(!raw||raw.length<30)return;
+    let L=readJSON(BKKEY,[]);if(!Array.isArray(L))L=[];
+    const d=today();
+    if(why==='open'&&L.some(b=>b.d===d&&b.v===APP_VER))return;
+    if(L.length&&L[L.length-1].data===raw)return;
+    L.push({d,t:new Date().toISOString(),v:APP_VER,why,data:raw});L=L.slice(-10);
+    for(;;){try{localStorage.setItem(BKKEY,JSON.stringify(L));break}catch(e){if(L.length<=1)break;L.shift()}}
+  }catch(e){logErr(e.message,'autoBackup')}
+}
+autoBackup('open');
 const day=d=>days[d]||(days[d]={});
 const store={mode:'local',db:null,col:null};
 let syncNote='Your log is saved on this phone and works offline. Back it up now and then: if you clear Safari or Chrome data, the log goes with it.';
@@ -527,6 +546,7 @@ function vSetup(){
   <label class="btn ghost" style="display:inline-flex;align-items:center">Choose CSV file<input type="file" id="cronfile" accept=".csv,text/csv" style="display:none"></label>
   <p class="meta" style="margin-bottom:0">Re-importing the same days replaces the earlier Cronometer entries, so nothing doubles up. Foods you typed in yourself are kept.</p></section>
   <section class="card"><h2>Your data</h2><p>${syncNote}</p><div class="row"><button class="btn ghost" data-act="copy">Copy backup</button><button class="btn ghost" data-act="dl">Download backup</button></div>
+  ${bkHTML()}
   <h3 style="font-size:15px;margin:14px 0 6px">Restore</h3>
   <form id="restore"><textarea name="j" placeholder="Paste a backup here (from this app or the claude.ai version)" aria-label="Backup to restore"></textarea><button class="btn" style="margin-top:8px">Restore backup</button></form>
   </section></main>`;
@@ -536,8 +556,9 @@ function render(){
   let html;
   try{html=view==='today'?vToday():view==='progress'?vProgress():vSetup()}
   catch(err){
+    logErr(err&&err.message,'render '+view+' '+cur);
     try{clean();persistLocal();html=view==='today'?vToday():view==='progress'?vProgress():vSetup()}
-    catch(err2){html=`<main class="wrap" style="padding-top:24px"><section class="card"><h2>This page couldn't load</h2><p>Your log is still saved on this phone. Download a backup first, then try Back to today. If it still won't load, send Claude the message below.</p><p class="meta" style="word-break:break-word">${esc((err2&&err2.message)||err2)} · ${esc(view)} · ${esc(cur)}</p><div class="g2"><button class="btn" data-act="dl">Download backup</button><button class="btn ghost" data-go="today">Back to today</button></div><button class="btn ghost" style="margin-top:8px;width:100%" data-view="setup">Open Setup</button></section></main>`}
+    catch(err2){logErr(err2&&err2.message,'render retry '+view);html=`<main class="wrap" style="padding-top:24px"><section class="card"><h2>This page couldn't load</h2><p>Your log is still saved on this phone. Download a backup first, then try Back to today. If it still won't load, send Claude the message below.</p><p class="meta" style="word-break:break-word">${esc((err2&&err2.message)||err2)} · ${esc(view)} · ${esc(cur)}</p><div class="g2"><button class="btn" data-act="dl">Download backup</button><button class="btn ghost" data-go="today">Back to today</button></div><button class="btn ghost" style="margin-top:8px;width:100%" data-view="setup">Open Setup</button></section></main>`}
   }
   $('#app').innerHTML=html;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
@@ -578,7 +599,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault();const f=e.target;
   if(f.id==='addf'){const n=f.n.value.trim();if(!n)return;const it={n,k:num(f.k.value),p:num(f.p.value)},d=day(cur);(d.food||(d.food=[])).push(it);if(f.sv.checked)addMeal(it);saveDay(cur);render();toast('Added '+n+(f.sv.checked?' and saved to My meals':''))}
   if(f.id==='combf'){const idx=[...f.querySelectorAll('[name=c]:checked')].map(x=>+x.value),fd=day(cur).food||[];if(idx.length<1){toast('Tick the foods to include');return}const its=idx.map(i=>fd[i]).filter(Boolean);addMeal({n:f.n.value.trim()||'My meal',k:its.reduce((a,x)=>a+num(x.k),0),p:Math.round(its.reduce((a,x)=>a+num(x.p),0)*10)/10,items:its.map(x=>x.n)});render();toast('Saved '+(f.n.value.trim()||'meal'))}
-  if(f.id==='restore'){try{const o=JSON.parse(f.j.value);if(!o||typeof o!=='object'||!o.days)throw 0;const n=Object.keys(o.days).length;settings=Object.assign(defaults(),o.settings||{});days=Object.assign(days,o.days);clean();persistLocal();render();toast('Restored '+n+' days')}catch(err){toast('That doesn\'t look like a backup')}return}
+  if(f.id==='restore'){autoBackup('before restore');try{const o=JSON.parse(f.j.value);if(!o||typeof o!=='object'||!o.days)throw 0;const n=Object.keys(o.days).length;settings=Object.assign(defaults(),o.settings||{});days=Object.assign(days,o.days);clean();persistLocal();render();toast('Restored '+n+' days')}catch(err){toast('That doesn\'t look like a backup')}return}
   if(f.id==='addp'){const v=f.d.value;if(v&&!settings.periods.includes(v)){settings.periods.push(v);saveSettings()}render()}
 });
 
@@ -889,6 +910,22 @@ document.addEventListener('change',e=>{
   const t=e.target;if(t.tagName!=='SELECT')return;
   if(t.dataset.wkday!=null&&wkEd){wkEd.plan[+t.dataset.wkday]=t.value;$('#wknote').innerHTML=weekWarn(wkEd.plan)}
   else if(t.dataset.wkusual!=null){const w=[...usualWeek()];w[+t.dataset.wkusual]=t.value;settings.week=w;saveSettings();const n=$('#wkunote');if(n)n.innerHTML=weekWarn(w)}
+});
+/* ---------- backups and error log in Setup ---------- */
+function bkHTML(){
+  const L=readJSON(BKKEY,[]),E=readJSON(ERRKEY,[]),why={open:'Opened app','before restore':'Before a restore'};
+  const rows=(Array.isArray(L)?L:[]).map((b,i)=>{let n='?';try{n=Object.keys(JSON.parse(b.data).days||{}).length}catch(e){}return {b,i,n}}).reverse()
+    .map(({b,i,n})=>`<div class="food"><span>${esc(fmtDate(b.d,{weekday:'short',day:'numeric',month:'short'}))} · ${new Date(b.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}<small class="meta" style="display:block">${esc(why[b.why]||b.why)} · ${n} day${n===1?'':'s'} logged · v${esc(b.v)}</small></span><button class="btn ghost" style="min-height:38px;padding:0 12px;font-size:14px" data-bkres="${i}">Restore</button></div>`).join('');
+  return `<h3 style="font-size:15px;margin:14px 0 6px">Automatic backups</h3><p class="meta" style="margin-top:0">The app keeps a copy of your log on this phone each day you open it and before every restore (last 10). They don't survive deleting the app or clearing Safari data, so download a backup now and then too.</p>${rows||'<p class="empty">None yet. One is made next time you open the app.</p>'}
+  <details style="margin-top:12px"><summary class="meta" style="cursor:pointer;min-height:32px">Error log (${Array.isArray(E)?E.length:0})</summary>${(Array.isArray(E)?E:[]).slice().reverse().map(x=>`<p class="meta" style="margin:6px 0;word-break:break-word">${esc(new Date(x.t).toLocaleString())} · v${esc(x.v)} · ${esc(x.w)}<br>${esc(x.m)}</p>`).join('')||'<p class="empty">No errors recorded.</p>'}<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="copyerr">Copy error log</button><button class="btn ghost" data-act="clearerr">Clear</button></div></details>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-bkres],[data-act="copyerr"],[data-act="clearerr"]');if(!b)return;
+  if(b.dataset.bkres!=null){const L=readJSON(BKKEY,[]),bk=L[+b.dataset.bkres];if(!bk)return;
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap to confirm';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Restore'}},4000);return}
+    autoBackup('before restore');try{localStorage.setItem(LOGKEY,bk.data);location.reload()}catch(err){toast('Couldn\'t restore: '+err.message)}}
+  else if(b.dataset.act==='copyerr'){const t=JSON.stringify({app:LOGKEY,v:APP_VER,ua:navigator.userAgent,errors:readJSON(ERRKEY,[])},null,1);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Error log copied. Paste it to Claude')).catch(()=>toast('Couldn\'t copy'))}
+  else if(b.dataset.act==='clearerr'){localStorage.removeItem(ERRKEY);render();toast('Error log cleared')}
 });
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
