@@ -164,6 +164,7 @@ a{color:var(--goldink)}
 .phnone{display:grid;place-items:center;color:var(--mute);font-size:14px}
 .phdel{position:absolute;top:6px;right:6px}
 .mfp{margin-top:10px;padding:12px;border:1.5px solid var(--goldink);border-radius:14px}
+.citab{font-size:14px}.citab th,.citab td{padding:8px 3px}
 </style>
 </head>
 <body>
@@ -962,6 +963,11 @@ function remSetupHTML(){const off=settings.remOff||{};
    ${REMS.map(([k,l])=>`<label class="li" style="${off.all?'opacity:.45':''}"><input type="checkbox" class="tick" data-remsw="${k}" ${off[k]?'':'checked'} ${off.all?'disabled':''}><span>${l}</span></label>`).join('')}</section>`}
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.remsw==null)return;const o=settings.remOff||(settings.remOff={});if(t.checked)delete o[t.dataset.remsw];else o[t.dataset.remsw]=true;saveSettings();render()});
 /* ---- 1. weekly check-in ---- */
+function ciPhaseFor(d){if(settings.hormonal)return {phase:'hormonal',label:'Hormonal contraception'};const ci=cycleInfo(d);if(!ci)return {phase:'',label:''};return {phase:ci.phase,n:ci.n,label:`Day ${ci.n} · ${PH[ci.phase].label}`}}
+function ciPhaseTag(dd,d){let ph=dd.ciPhase,n=dd.ciDay,guess=false;if(ph==null){const g=ciPhaseFor(d);ph=g.phase;n=g.n;guess=true}
+  if(ph==='hormonal')return '<span class="meta">Hormonal</span>';if(!ph||!PH[ph])return '<span class="meta">–</span>';
+  return `<span style="white-space:nowrap"><span style="color:${PH[ph].col}">●</span> ${PH[ph].label}${n?` <small class="meta">d${n}</small>`:''}${guess?' <small class="meta" title="Worked out from your period dates">~</small>':''}</span>`}
+document.addEventListener('input',e=>{if(e.target.name==='d'&&e.target.form&&e.target.form.id==='cif'){const el=$('#ciph');if(el){const g=ciPhaseFor(e.target.value||today());el.textContent=g.label?'Saved with this check-in: '+g.label:'Log a period start to tag check-ins with your cycle phase.'}}});
 function lineSVG(series,unit){
   const all=series.flatMap(s=>s.pts);if(all.length<2)return '';
   const x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0])),W=320,H=110;
@@ -975,16 +981,30 @@ function checkinHTML(){
   const pick=k=>D.filter(d=>isFinite(parseFloat(days[d][k]))).map(d=>[d,parseFloat(days[d][k])]);
   const bw=pick('bw'),wa=pick('waist'),hp=pick('hip');
   const avg7=bw.map(([d])=>{const w=bw.filter(([e])=>e<=d&&diff(d,e)<7).map(x=>x[1]);return [parse(d).getTime(),w.reduce((a,b)=>a+b,0)/w.length]});
-  const ch=(a,u)=>a.length>1?`${a[0][1]} → ${a[a.length-1][1]} ${u} (${(a[a.length-1][1]-a[0][1]>=0?'+':'')}${(a[a.length-1][1]-a[0][1]).toFixed(1)})`:a.length?`${a[0][1]} ${u}`:'–';
+  const r1=x=>Math.round(x*10)/10,ch=(a,u)=>a.length>1?`${r1(a[0][1])} → ${r1(a[a.length-1][1])} ${u} (${(a[a.length-1][1]-a[0][1]>=0?'+':'')}${(a[a.length-1][1]-a[0][1]).toFixed(1)})`:a.length?`${r1(a[0][1])} ${u}`:'–';
   const tdd=days[td]||{};
   return `<section class="card"><h2>Weekly check-in</h2>
    <form id="cif"><div class="stats"><label class="f">Weight (kg)<input name="bw" inputmode="decimal" value="${esc(tdd.bw||'')}"></label><label class="f">Waist (cm)<input name="waist" inputmode="decimal" value="${esc(tdd.waist||'')}"></label><label class="f">Hips (cm)<input name="hip" inputmode="decimal" value="${esc(tdd.hip||'')}"></label></div>
-   <label class="f" style="margin-top:8px">Date<input type="date" name="d" value="${td}"></label><button class="btn" style="width:100%;margin-top:10px">Save check-in</button></form>
+   <label class="f" style="margin-top:8px">Date<input type="date" name="d" value="${td}"></label>
+   <p class="meta" id="ciph" style="margin:6px 0 0">${(g=>g.label?'Saved with this check-in: '+g.label:'Log a period start to tag check-ins with your cycle phase.')(ciPhaseFor(td))}</p>
+   <button class="btn" style="width:100%;margin-top:10px">Save check-in</button></form>
    <p class="meta">Measure first thing in the morning: waist at the belly button, hips at the widest point. Same day each week, ideally the same cycle phase too.</p>
    ${lineSVG([{pts:avg7,col:'var(--p2)'},{pts:wa.map(([d,v])=>[parse(d).getTime(),v]),col:'var(--p4)'},{pts:hp.map(([d,v])=>[parse(d).getTime(),v]),col:'var(--p3)'}])}
    <div class="legend" style="margin-top:0"><span><i style="background:var(--p2)"></i>Weight (7-day average)</span><span><i style="background:var(--p4)"></i>Waist</span><span><i style="background:var(--p3)"></i>Hips</span></div>
    <table style="margin-top:10px"><tbody><tr><td>Weight</td><td>${ch(bw,'kg')}</td></tr><tr><td>Waist</td><td>${ch(wa,'cm')}</td></tr><tr><td>Hips</td><td>${ch(hp,'cm')}</td></tr></tbody></table>
+   ${ciHistoryHTML()}
    <p class="meta" style="margin-bottom:0">Waist down and weight steady means you're swapping fat for muscle. That's the goal.</p></section>`;
+}
+function ciHistoryHTML(){
+  const C=Object.keys(days).filter(d=>days[d]&&(days[d].waist||days[d].hip||days[d].ciPhase!=null)).sort();if(!C.length)return '';
+  const phOf=d=>{const dd=days[d];return dd.ciPhase!=null?dd.ciPhase:ciPhaseFor(d).phase};
+  const last=C[C.length-1],lp=phOf(last),prev=lp&&lp!=='hormonal'?C.slice(0,-1).reverse().find(d=>phOf(d)===lp):null;
+  let cmp='';if(prev){const dl=(k,u)=>{const a=parseFloat(days[prev][k]),b=parseFloat(days[last][k]);return isFinite(a)&&isFinite(b)?`${k==='bw'?'weight':k==='hip'?'hips':'waist'} ${b-a>=0?'+':''}${(b-a).toFixed(1)} ${u}`:''};
+    const parts=[dl('bw','kg'),dl('waist','cm'),dl('hip','cm')].filter(Boolean);
+    if(parts.length)cmp=`<div class="note"><b>Same-phase comparison.</b> Since your last ${PH[lp].label.toLowerCase()} check-in (${fmtDate(prev,{day:'numeric',month:'short'})}): ${parts.join(' · ')}.</div>`}
+  else if(lp&&PH[lp])cmp=`<p class="meta">Once you've checked in during another ${PH[lp].label.toLowerCase()} phase, you'll see a like-for-like comparison here. Water retention changes across the cycle, so same-phase numbers are the fairest.</p>`;
+  const v=(x)=>{const n=parseFloat(x);return isFinite(n)?String(Math.round(n*10)/10):'–'};
+  return `${cmp}<h3 style="font-size:15px;margin:14px 0 4px">Check-in history</h3><div class="scroll"><table class="citab"><thead><tr><th>Date</th><th style="text-align:left">Phase</th><th>kg</th><th>Waist</th><th>Hips</th></tr></thead><tbody>${C.slice(-10).reverse().map(d=>`<tr><td>${fmtDate(d,{day:'numeric',month:'short'})}</td><td style="text-align:left">${ciPhaseTag(days[d],d)}</td><td>${v(days[d].bw)}</td><td>${v(days[d].waist)}</td><td>${v(days[d].hip)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 /* ---- 3. progress photos (kept in this phone's browser storage, not in backups) ---- */
 const PDB=LOGKEY+'-photos';
@@ -1100,7 +1120,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('submit',e=>{
   const f=e.target;
-  if(f.id==='cif'){const d=f.d.value||today(),x=day(d);['bw','waist','hip'].forEach(k=>{if(f[k].value.trim())x[k]=f[k].value.trim()});saveDay(d);render();toast('Check-in saved')}
+  if(f.id==='cif'){const d=f.d.value||today(),x=day(d);['bw','waist','hip'].forEach(k=>{if(f[k].value.trim())x[k]=f[k].value.trim()});const ph=ciPhaseFor(d);x.ciPhase=ph.phase;if(ph.n)x.ciDay=ph.n;else delete x.ciDay;saveDay(d);render();toast('Check-in saved'+(ph.label?' · '+ph.label:''))}
   else if(f.id==='shopadd'){shopAdd(f.n.value,0);saveSettings();drawShop();setTimeout(()=>{const i=$('#shopadd [name=n]');i&&i.focus()},0)}
 });
 
