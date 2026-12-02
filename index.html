@@ -550,6 +550,7 @@ function vSetup(){
   <section class="card"><h2>My recipes</h2>${(settings.recipes||[]).map((r,i)=>`<div class="food"><span>${esc(r.name)}<br><small class="meta">${r.items.length} ingredients${r.serv?' · '+r.serv+' g serving':''}</small></span><em>${Math.round(r.k100)} kcal/100g</em><button class="x" data-redit="${i}" aria-label="Edit ${esc(r.name)}">✎</button></div>`).join('')||'<p class="empty">None yet. Use Recipe calculator on the Today screen.</p>'}<button class="btn ghost" data-act="recipe" style="margin-top:10px">New recipe</button></section>
   <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>i===mealEdit?mealForm(m,i):`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g${m.g?`<br><small>per ${Math.round(m.g)} g portion</small>`:''}</em><button class="x" data-editmeal="${i}" aria-label="Edit ${esc(m.n)}" title="Edit">✎</button><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
   ${Object.keys(settings.foods||{}).length?`<p class="meta" style="margin-bottom:0">${Object.keys(settings.foods).length} scanned products remembered for quick re-scanning.</p>`:''}</section>
+  ${wakeHTML()}
   ${remSetupHTML()}
   ${otherHTML()}
   <section class="card"><h2>Import from Cronometer</h2>
@@ -574,6 +575,7 @@ function render(){
   }
   $('#app').innerHTML=html;
   if(view==='progress')drawPhotos();
+  wlSync();
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
 }
 let pendingRender=false;
@@ -1152,6 +1154,22 @@ document.addEventListener('click',e=>{
   const d=day(cur);(d.food||(d.food=[])).push({n:m.n+lab,k:c.k,p:c.p});saveDay(cur);mfPick=-1;render();toast('Added '+m.n+lab);
 });
 document.addEventListener('input',e=>{if(e.target.id!=='mfg')return;mfG=e.target.value;const m=(settings.meals||[])[mfPick];if(m){const c=mfCalc(m);$('#mfline').textContent=`${c.k} kcal · ${c.p} g protein`;document.querySelectorAll('[data-mfm]').forEach(x=>x.classList.toggle('on',!mfG&&+x.dataset.mfm===mfMult))}});
+
+/* ---- keep screen awake (Screen Wake Lock API) ---- */
+var wlLock=null,wlAsked=false;
+function wlWant(){const m=settings.wake||'off';if(m==='always')return true;if(m==='gym'){try{return view==='today'&&!!(SESS[sessKey(cur)]||{}).ex}catch(e){return false}}return false}
+async function wlSync(){
+  if(!('wakeLock' in navigator))return;
+  const want=wlWant()&&document.visibilityState==='visible';
+  try{if(want&&!wlLock){wlLock=await navigator.wakeLock.request('screen');wlLock.addEventListener('release',()=>{wlLock=null})}
+      else if(!want&&wlLock){const l=wlLock;wlLock=null;await l.release()}}catch(e){wlLock=null;logErr(e.message,'wakeLock');if(wlAsked)toast('Your phone didn\'t allow the screen to stay on (iPhone needs iOS 18.4 or later)')}wlAsked=false;
+}
+document.addEventListener('visibilitychange',()=>wlSync());
+function wakeHTML(){const m=settings.wake||'off',ok='wakeLock' in navigator;
+  return `<section class="card"><h2>Keep screen awake</h2>${ok?'':'<p class="empty">This browser can\'t keep the screen on. On iPhone it needs iOS 18.4 or later; on Android, Chrome.</p>'}
+   <div class="chips">${[['off','Off'],['gym','Gym days (Today page)'],['always','Always while open']].map(([k,l])=>`<button class="chip${m===k?' on':''}" data-wake="${k}"${ok?'':' disabled'}>${l}</button>`).join('')}</div>
+   <p class="meta" style="margin-bottom:0">Stops the screen dimming and locking while you train, so the rest timer and your sets stay visible. Uses a bit more battery. Switching apps or locking the phone yourself still works as normal.</p></section>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-wake]');if(!b)return;settings.wake=b.dataset.wake;wlAsked=b.dataset.wake!=='off';saveSettings();render();toast(b.dataset.wake==='off'?'Screen can sleep as normal':'Screen will stay awake')});
 
 render();
 
