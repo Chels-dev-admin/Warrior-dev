@@ -563,6 +563,7 @@ function vSetup(){
   <section class="card"><h2>My recipes</h2>${(settings.recipes||[]).map((r,i)=>`<div class="food"><span>${esc(r.name)}<br><small class="meta">${r.items.length} ingredients${r.serv?' · '+r.serv+' g serving':''}</small></span><em>${Math.round(r.k100)} kcal/100g</em><button class="x" data-redit="${i}" aria-label="Edit ${esc(r.name)}">✎</button></div>`).join('')||'<p class="empty">None yet. Use Recipe calculator on the Today screen.</p>'}<button class="btn ghost" data-act="recipe" style="margin-top:10px">New recipe</button></section>
   <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>i===mealEdit?mealForm(m,i):`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g${m.g?`<br><small>per ${Math.round(m.g)} g portion</small>`:''}</em><button class="x" data-editmeal="${i}" aria-label="Edit ${esc(m.n)}" title="Edit">✎</button><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
   ${Object.keys(settings.foods||{}).length?`<p class="meta" style="margin-bottom:0">${Object.keys(settings.foods).length} scanned products remembered for quick re-scanning.</p>`:''}</section>
+  ${stepSyncHTML()}
   ${wakeHTML()}
   ${remSetupHTML()}
   ${otherHTML()}
@@ -939,13 +940,14 @@ function exExtra(e,l,p,ci){
 /* ---- 5. water and steps ---- */
 function waterGoal(T){const m=String(T.water).match(/[\d.]+/);return m?+m[0]:2.5}
 function bodyHTML(dd,T){
-  const wl=num(dd.water),wg=waterGoal(T),st=num(dd.steps),sg=num(settings.stepGoal)||8000;
-  const bar=(v,m)=>`<div class="bar"><i style="width:${Math.min(100,m?v/m*100:0).toFixed(0)}%"></i></div>`;
+  const wl=num(dd.water),wg=waterGoal(T),st=stepsNum(dd.steps),sg=(stepsNum(settings.stepGoal)||8000);
+  const bar=(v,m,id)=>`<div class="bar"><i${id?` id="${id}"`:''} style="width:${Math.min(100,m?v/m*100:0).toFixed(0)}%"></i></div>`;
   return `<section class="card"><h2>Body &amp; recovery</h2>
    <div class="tot"><span>Water</span><b>${wl.toFixed(2).replace(/\.?0+$/,'')||0} / ${T.water}</b></div>${bar(wl,wg)}
-   <div class="row" style="margin-bottom:12px"><button class="btn ghost" data-water="-0.25" aria-label="Remove a glass">−</button><button class="btn" style="flex:1" data-water="0.25">+ Glass (250 ml)</button><button class="btn ghost" data-water="0.6">+ Bottle</button></div>
-   <div class="tot"><span>Steps</span><b>${st.toLocaleString()} / ${sg.toLocaleString()}</b></div>${bar(st,sg)}
-   <div class="g2"><label class="f">Steps<input inputmode="numeric" data-d="steps" value="${esc(dd.steps)}"></label><label class="f">Sleep (h)<input inputmode="decimal" data-d="sleep" value="${esc(dd.sleep)}"></label><label class="f">Bodyweight (kg)<input inputmode="decimal" data-d="bw" value="${esc(dd.bw)}"></label></div>
+   <div class="row" style="margin-bottom:12px"><button class="btn ghost" data-water="-0.25" aria-label="Remove a glass">−</button><button class="btn" style="flex:1" data-water="0.25" aria-label="Add a 250 ml glass">+ Glass</button><button class="btn ghost" data-water="0.6">+ Bottle</button></div>
+   <div class="tot"><span>Steps${dd.stepsSrc==='sync'?' <small class="meta">· synced</small>':''}</span><b id="sttot">${st.toLocaleString()} / ${sg.toLocaleString()}</b></div>${bar(st,sg,'stbar')}
+   <div class="row" style="margin-bottom:12px"><input inputmode="numeric" data-d="steps" aria-label="Steps" placeholder="Steps today" value="${esc(dd.steps)}" style="flex:1"><button class="btn ghost" data-act="pastesteps" aria-label="Paste steps from the clipboard">Paste</button></div>
+   <div class="g2"><label class="f">Sleep (h)<input inputmode="decimal" data-d="sleep" value="${esc(dd.sleep)}"></label><label class="f">Bodyweight (kg)<input inputmode="decimal" data-d="bw" value="${esc(dd.bw)}"></label></div>
    <p class="meta" style="margin-bottom:0">Weigh in 3 mornings a week. Compare averages within the same cycle phase.</p></section>`;
 }
 /* ---- 7. reminders (shown inside the app) ---- */
@@ -1183,6 +1185,34 @@ function wakeHTML(){const m=settings.wake||'off',ok='wakeLock' in navigator;
    <div class="chips">${[['off','Off'],['gym','Gym days (Today page)'],['always','Always while open']].map(([k,l])=>`<button class="chip${m===k?' on':''}" data-wake="${k}"${ok?'':' disabled'}>${l}</button>`).join('')}</div>
    <p class="meta" style="margin-bottom:0">Stops the screen dimming and locking while you train, so the rest timer and your sets stay visible. Uses a bit more battery. Switching apps or locking the phone yourself still works as normal.</p></section>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-wake]');if(!b)return;settings.wake=b.dataset.wake;wlAsked=b.dataset.wake!=='off';saveSettings();render();toast(b.dataset.wake==='off'?'Screen can sleep as normal':'Screen will stay awake')});
+
+/* ---- steps: comma-safe numbers, live bar, paste from clipboard, sync link (?steps=1234&date=YYYY-MM-DD) ---- */
+function stepsNum(v){const n=parseInt(String(v==null?'':v).replace(/[^\d]/g,''),10);return isFinite(n)?n:0}
+function stepsBarUpdate(v){const sg=(stepsNum(settings.stepGoal)||8000),n=stepsNum(v),b=$('#stbar'),t=$('#sttot');if(b)b.style.width=Math.min(100,n/sg*100).toFixed(0)+'%';if(t)t.textContent=n.toLocaleString()+' / '+sg.toLocaleString()}
+function setSteps(d,n,src){const x=day(d);x.steps=String(n);if(src)x.stepsSrc=src;saveDay(d)}
+document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.d==='steps')stepsBarUpdate(e.target.value)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act="pastesteps"],[data-act="copysynclink"],[data-act="stepgoal"]');if(!b)return;
+  if(b.dataset.act==='pastesteps'){if(!navigator.clipboard||!navigator.clipboard.readText){toast('Your browser can\'t read the clipboard. Type the number instead');return}
+    navigator.clipboard.readText().then(t=>{const m=String(t).replace(/(\d),(\d{3})/g,'$1$2').match(/\d+/);const n=m?+m[0]:0;if(!n||n>150000){toast('No step count found on the clipboard');return}setSteps(cur,n,'clipboard');render();toast(n.toLocaleString()+' steps added')}).catch(()=>toast('Clipboard access was blocked. Type the number instead'))}
+  else if(b.dataset.act==='copysynclink'){const u=location.origin+location.pathname+'?steps=';(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Sync link copied'),()=>toast('Couldn\'t copy. Long-press the link to copy it'))}
+});
+(function stepsFromURL(){try{const q=new URLSearchParams(location.search);if(!q.has('steps'))return;const n=stepsNum(q.get('steps')),d=/^\d{4}-\d{2}-\d{2}$/.test(q.get('date')||'')?q.get('date'):today();
+  if(n>0&&n<=150000){setSteps(d,n,'sync');cur=d;setTimeout(()=>toast(n.toLocaleString()+' steps synced'+(d===today()?'':' for '+fmtDate(d,{day:'numeric',month:'short'}))),400)}
+  history.replaceState(null,'',location.pathname)}catch(e){logErr(e.message,'stepsFromURL')}})();
+function stepSyncHTML(){const u=location.origin+location.pathname+'?steps=';
+  return `<section class="card"><h2>Step tracker</h2>
+   <label class="f">Daily step goal<input inputmode="numeric" data-set="stepGoal" value="${esc(settings.stepGoal||8000)}"></label>
+   <p class="meta">Samsung Health and Apple Health don't let websites read your steps directly, so the app gives you two ways in: the <b>Paste</b> button next to Steps on the Today page, and this sync link (add the number on the end):</p>
+   <p style="word-break:break-all;font-size:14px;margin:6px 0"><code>${esc(u)}8500</code></p><button class="btn ghost" style="width:100%" data-act="copysynclink">Copy sync link</button>
+   <details style="margin-top:12px"><summary style="cursor:pointer;min-height:32px;font-weight:600">iPhone (Apple Health): Shortcuts</summary><ol class="meta" style="padding-left:18px;margin:6px 0">
+    <li>Open <b>Shortcuts</b> → <b>+</b> → add <b>Find Health Samples</b>: type <b>Steps</b>, start date <b>is today</b>.</li>
+    <li>Add <b>Calculate Statistics</b>: <b>Sum</b> of Health Samples.</li>
+    <li>Add <b>Round Number</b>, then <b>Copy to Clipboard</b>.</li>
+    <li>Name it "Copy steps". Run it (or ask Siri), open the app and tap <b>Paste</b> next to Steps.</li></ol>
+    <p class="meta" style="margin:0">Using the app in Safari rather than from the Home Screen? Swap step 3's Copy for <b>Open URLs</b> with the sync link plus the rounded number. That fills it in by itself.</p></details>
+   <details style="margin-top:8px"><summary style="cursor:pointer;min-height:32px;font-weight:600">Android (Samsung Health)</summary><ol class="meta" style="padding-left:18px;margin:6px 0">
+    <li><b>Simple:</b> check today's steps in Samsung Health and type them in. The bar updates as you type.</li>
+    <li><b>Automatic (advanced):</b> in Samsung Health → Settings → <b>Health Connect</b>, allow steps to be shared. Then an automation app such as <b>Tasker</b> with the <b>Tasker Health Connect</b> plugin can read today's steps and open the sync link with the number, e.g. every evening. Android opens the link in this app and saves the steps.</li></ol></details></section>`}
 
 render();
 
