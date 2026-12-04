@@ -311,7 +311,7 @@ function clean(){
 try{clean()}catch(e){settings=defaults();days={}}
 const persistLocal=()=>{try{localStorage.setItem(LOGKEY,JSON.stringify({settings,days}))}catch(e){logErr(e.message,'save')}};
 /* ---------- safety net: automatic backups kept on this phone, plus an error log ---------- */
-const APP_VER='2026.12.03';
+const APP_VER='2026.12.04';
 const BKKEY=LOGKEY+'-autobk',ERRKEY=LOGKEY+'-errors';
 function readJSON(k,f){try{const v=JSON.parse(localStorage.getItem(k));return v==null?f:v}catch(e){return f}}
 function logErr(msg,where){try{const L=readJSON(ERRKEY,[]);(Array.isArray(L)?L:[]).push({t:new Date().toISOString(),v:APP_VER,m:String(msg).slice(0,300),w:String(where||'').slice(0,120)});localStorage.setItem(ERRKEY,JSON.stringify(L.slice(-40)))}catch(e){}}
