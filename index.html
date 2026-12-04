@@ -165,6 +165,10 @@ a{color:var(--goldink)}
 .phdel{position:absolute;top:6px;right:6px}
 .mfp{margin-top:10px;padding:12px;border:1.5px solid var(--goldink);border-radius:14px}
 .citab{font-size:14px}.citab th,.citab td{padding:8px 3px}
+.enrow{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.enb{min-height:44px;border:0;border-radius:10px;background:var(--soft,#eee);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer;padding:0}
+.enb.on{background:var(--goldink);color:#fff}
+.enlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin:4px 0 12px}
 </style>
 </head>
 <body>
@@ -454,8 +458,8 @@ function vToday(){
   // feel
   const en=dd.energy||'';
   h+=`<section class="card"><h2>How you feel</h2>
-   <div class="range"><input type="range" min="1" max="10" value="${en||5}" data-d="energy" aria-label="Energy 1 to 10"><b id="enl">${en||'–'}</b></div>
-   <div class="meta" style="margin:-4px 0 10px">Energy, 1 to 10</div>
+   <div class="meta" style="margin-bottom:6px">Energy today</div><div class="enrow" role="group" aria-label="Energy, 1 low to 10 high">${[1,2,3,4,5,6,7,8,9,10].map(v=>`<button class="enb${+en===v?' on':''}" data-en="${v}" aria-pressed="${+en===v}">${v}</button>`).join('')}</div><div class="enlab"><span>Drained</span><span>Unstoppable</span></div>
+   
    <div class="chips">${SYMS.map(s=>`<button class="chip${(dd.sym||[]).includes(s)?' on':''}" data-sym="${s}">${s}</button>`).join('')}</div>
    <textarea style="margin-top:10px" placeholder="Notes: PRs, what felt off, cravings…" data-d="notes" aria-label="Notes">${esc(dd.notes)}</textarea></section>`;
   // food
@@ -1220,6 +1224,9 @@ function stepSyncHTML(){const u=location.origin+location.pathname+'?steps=';
    <details style="margin-top:8px"><summary style="cursor:pointer;min-height:32px;font-weight:600">Android (Samsung Health)</summary><ol class="meta" style="padding-left:18px;margin:6px 0">
     <li><b>Simple:</b> check today's steps in Samsung Health and type them in. The bar updates as you type.</li>
     <li><b>Automatic (advanced):</b> in Samsung Health → Settings → <b>Health Connect</b>, allow steps to be shared. Then an automation app such as <b>Tasker</b> with the <b>Tasker Health Connect</b> plugin can read today's steps and open the sync link with the number, e.g. every evening. Android opens the link in this app and saves the steps.</li></ol></details></section>`}
+
+/* ---- energy: tap buttons instead of a slider (no accidental changes while scrolling) ---- */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-en]');if(!b)return;const d=day(cur),v=b.dataset.en;if(d.energy===v)delete d.energy;else d.energy=v;saveDay(cur);render()});
 
 render();
 
