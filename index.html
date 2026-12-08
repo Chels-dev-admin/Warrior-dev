@@ -169,6 +169,9 @@ a{color:var(--goldink)}
 .enb{min-height:44px;border:0;border-radius:10px;background:var(--soft,#eee);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer;padding:0}
 .enb.on{background:var(--goldink);color:#fff}
 .enlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin:4px 0 12px}
+.exb{display:flex;gap:6px;flex:none}
+.swp{margin-top:8px;padding:10px;border:1.5px solid var(--goldink);border-radius:14px}
+.swp .chip small{margin-left:4px}
 </style>
 </head>
 <body>
@@ -382,8 +385,8 @@ function rx(e,p){
 function rirText(p){if(!p||p.pre||p.post)return 'Leave 1–3 reps in the tank';if(p.deload)return 'Deload: about 70% of usual weights, finish fresh';return p.b===0?'Leave about 3 reps in the tank (RIR 3)':'Leave 1–2 reps in the tank (RIR 1–2)'}
 function targets(ci){const late=ci&&ci.late&&!settings.hormonal;return {kcal:late?2075:1950,protein:130,water:late||(ci&&ci.phase==='luteal')?'3+ L':'2.5–3 L'}}
 function foodTot(d){const f=(days[d]&&days[d].food)||[];return f.reduce((a,x)=>({k:a.k+num(x.k),p:a.p+num(x.p)}),{k:0,p:0})}
-function lastOf(k,before){
-  const ds=Object.keys(days).filter(d=>d<before&&days[d].ex&&days[d].ex[k]&&(days[d].ex[k].w||days[d].ex[k].r)).sort();
+function lastOf(k,before,alt){
+  const ds=Object.keys(days).filter(d=>d<before&&days[d].ex&&days[d].ex[k]&&(days[d].ex[k].w||days[d].ex[k].r)&&(alt===undefined||(days[d].ex[k].alt||'')===alt)).sort();
   if(!ds.length)return null;const d=ds[ds.length-1];return {...days[d].ex[k],d};
 }
 const fmtDate=(d,o)=>parse(d).toLocaleDateString('en-AU',o||{weekday:'short',day:'numeric',month:'short'});
@@ -439,10 +442,10 @@ function vToday(){
   h+=`<section class="card"><h2>Session</h2>`;
   if(S.ex){
     const ex=dd.ex||{};
-    h+=S.ex.map(e=>{const v=ex[e[0]]||{},l=lastOf(e[0],cur);
-      return `<div class="ex"><div class="exh"><b>${e[1]}</b><span class="rx">${rx(e,p)}</span></div>
+    h+=S.ex.map(e=>{const v=ex[e[0]]||{},l=lastOf(e[0],cur,curAlt(e[0]));
+      return `<div class="ex"><div class="exh"><b>${exTitle(e)}</b><span class="rx">${rx(e,p)}</span></div>
       <div class="meta">${e[6]}${l?` · Last ${fmtDate(l.d,{day:'numeric',month:'short'})}: ${esc(l.w||'?')} kg × ${esc(l.r||'?')}`:''}</div>
-      ${exExtra(e,l,p,ci)}
+      ${exExtra(e,l,p,ci)}${swapPanel(e)}
       <div class="exin"><input inputmode="decimal" placeholder="kg" aria-label="${e[1]} weight in kg" data-ex="${e[0]}" data-f="w" value="${esc(v.w)}">
       <input placeholder="reps e.g. 7,7,6" aria-label="${e[1]} reps per set" data-ex="${e[0]}" data-f="r" value="${esc(v.r)}">
       <input type="checkbox" class="tick" aria-label="${e[1]} done" data-ex="${e[0]}" data-f="d" ${v.d?'checked':''}></div></div>`}).join('');
@@ -511,7 +514,7 @@ function vProgress(){
   h+=`<section class="card"><h2>The map</h2>${g}</section>`;
   // lifts
   const lifts=LIFTS.map(([k,n])=>{
-    const pts=Object.keys(days).sort().filter(d=>days[d].ex&&days[d].ex[k]&&days[d].ex[k].w!==''&&days[d].ex[k].w!=null&&isFinite(parseFloat(days[d].ex[k].w))).map(d=>[parse(d).getTime(),parseFloat(days[d].ex[k].w)]);
+    const pts=Object.keys(days).sort().filter(d=>days[d].ex&&days[d].ex[k]&&days[d].ex[k].w!==''&&days[d].ex[k].w!=null&&!days[d].ex[k].alt&&isFinite(parseFloat(days[d].ex[k].w))).map(d=>[parse(d).getTime(),parseFloat(days[d].ex[k].w)]);
     if(!pts.length)return `<div class="lift"><div><b>${n}</b><br><span class="meta">No sessions logged yet</span></div></div>`;
     const a=pts[0][1],b=pts[pts.length-1][1],ch=a?Math.round((b-a)/Math.abs(a)*100):0;
     return `<div class="lift"><div><b>${n}</b><br><span class="meta">${a} → ${b} kg</span> ${pts.length>1?`<span class="up">${ch>=0?'+':''}${ch}%</span>`:''}</div>${spark(pts)}</div>`;
@@ -612,7 +615,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
   const t=e.target,ds=t.dataset;
   if(t.form&&t.form.id==='addf'&&(t.name==='kj'||t.name==='k')){const f=t.form,v=num(t.value);if(t.name==='kj')f.k.value=t.value.trim()?Math.round(v/4.184):'';else f.kj.value=t.value.trim()?Math.round(v*4.184):'';return}
-  if(ds.ex){const d=day(cur),ex=d.ex||(d.ex={}),v=ex[ds.ex]||(ex[ds.ex]={});v[ds.f]=ds.f==='d'?t.checked:t.value;saveDay(cur);return}
+  if(ds.ex){const d=day(cur),ex=d.ex||(d.ex={}),v=ex[ds.ex]||(ex[ds.ex]={});v[ds.f]=ds.f==='d'?t.checked:t.value;const al=curAlt(ds.ex);if(al)v.alt=al;else delete v.alt;saveDay(cur);return}
   if(ds.chk!=null){const d=day(cur),c=d.chk||(d.chk={});c[ds.chk]=t.checked;saveDay(cur);return}
   if(ds.d){const d=day(cur);d[ds.d]=ds.d==='done'?t.checked:t.value;if(ds.d==='energy')$('#enl').textContent=t.value;saveDay(cur);return}
   if(ds.set){settings[ds.set]=ds.set==='hormonal'?t.checked:t.value;saveSettings();if(t.type==='checkbox'||t.type==='date')render();return}
@@ -928,7 +931,7 @@ function sugText(e,l,p,ci){
 }
 function exExtra(e,l,p,ci){
   const s=sugText(e,l,p,ci),r=restSecs(e[6]);
-  return `<div class="exx">${s?`<span class="sug">${esc(s)}</span>`:'<span></span>'}<button class="chip restc" data-rest="${r}" aria-label="Start ${fmtS(r)} rest timer">⏱ ${fmtS(r)}</button></div>`;
+  return `<div class="exx">${s?`<span class="sug">${esc(s)}</span>`:'<span></span>'}<span class="exb"><button class="chip restc" data-swap="${e[0]}" aria-label="Swap ${esc(e[1])} for an alternative">⇄ Swap</button><button class="chip restc" data-rest="${r}" aria-label="Start ${fmtS(r)} rest timer">⏱ ${fmtS(r)}</button></span></div>`;
 }
 /* ---- 5. water and steps ---- */
 function waterGoal(T){const m=String(T.water).match(/[\d.]+/);return m?+m[0]:2.5}
@@ -1037,11 +1040,11 @@ async function drawPhotos(){
 function insightsHTML(){
   if(settings.hormonal)return '';
   const tdy=today(),A={};Object.keys(PH).forEach(k=>A[k]={n:0,en:[],k:[],p:[],sl:[],str:[],sym:{}});
-  const liftAvg={};LIFTS.forEach(([k])=>{const v=Object.keys(days).map(d=>days[d].ex&&days[d].ex[k]&&parseFloat(days[d].ex[k].w)).filter(x=>isFinite(x)&&x>0);liftAvg[k]=v.length?v.reduce((a,b)=>a+b,0)/v.length:null});
+  const liftAvg={};LIFTS.forEach(([k])=>{const v=Object.keys(days).map(d=>days[d].ex&&days[d].ex[k]&&!days[d].ex[k].alt&&parseFloat(days[d].ex[k].w)).filter(x=>isFinite(x)&&x>0);liftAvg[k]=v.length?v.reduce((a,b)=>a+b,0)/v.length:null});
   Object.keys(days).forEach(d=>{const ci=cycleInfo(d);if(!ci||d>tdy)return;const dd=days[d],a=A[ci.phase];a.n++;
     if(dd.energy)a.en.push(+dd.energy);if((dd.food||[]).length){const t=foodTot(d);a.k.push(t.k);a.p.push(t.p)}
     if(isFinite(parseFloat(dd.sleep)))a.sl.push(parseFloat(dd.sleep));
-    LIFTS.forEach(([k])=>{const w=dd.ex&&dd.ex[k]&&parseFloat(dd.ex[k].w);if(isFinite(w)&&w>0&&liftAvg[k])a.str.push(w/liftAvg[k]*100)});
+    LIFTS.forEach(([k])=>{const w=dd.ex&&dd.ex[k]&&!dd.ex[k].alt&&parseFloat(dd.ex[k].w);if(isFinite(w)&&w>0&&liftAvg[k])a.str.push(w/liftAvg[k]*100)});
     (dd.sym||[]).forEach(s=>{if(s!=='Great')a.sym[s]=(a.sym[s]||0)+1})});
   const av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,ok=Object.keys(PH).filter(k=>A[k].n>=4);
   if(ok.length<2)return `<section class="card"><h2>Cycle insights</h2><p class="empty">Log energy, food and lifts for a full cycle and this will show how each phase treats you.</p></section>`;
@@ -1240,6 +1243,29 @@ function themeHTML(){const t=settings.theme||'auto';
   return `<section class="card"><h2>Appearance</h2><div class="chips">${[['auto','Auto'],['light','Light'],['dark','Dark']].map(([k,l])=>`<button class="chip${t===k?' on':''}" data-theme-set="${k}" aria-pressed="${t===k}">${l}</button>`).join('')}</div>
    <p class="meta" style="margin-bottom:0">Auto follows your phone's light or dark setting.</p></section>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-theme-set]');if(!b)return;settings.theme=b.dataset.themeSet;saveSettings();applyTheme();render()});
+
+/* ---- exercise swaps: pick an alternative that works the same muscles, for today or every time ---- */
+const ALTS={"sq": [["Goblet squat", "DB/KB"], ["Leg press", "Gym"], ["Smith machine squat", "Gym"], ["Hack squat", "Gym"], ["Front squat", "Barbell"]], "rdl": [["Dumbbell Romanian deadlift", "DB"], ["Single-leg Romanian deadlift", "DB"], ["Cable pull-through", "Cable"], ["Good morning", "Barbell"], ["Band hip hinge", "Home"]], "bss": [["Reverse lunge", "DB"], ["Static split squat", "DB"], ["Step-up", "DB"], ["Smith machine split squat", "Gym"], ["Single-leg leg press", "Gym"]], "lc": [["Seated leg curl", "Gym"], ["Sliding leg curl (towel)", "Home"], ["Stability ball leg curl", "Home"], ["Band leg curl", "Home"], ["Nordic curl", "Bodyweight"]], "calf": [["Seated calf raise", "Gym"], ["Single-leg dumbbell calf raise", "DB"], ["Leg press calf raise", "Gym"], ["Smith machine calf raise", "Gym"], ["Calf raise on a step", "Home"]], "hkr": [["Captain's chair knee raise", "Gym"], ["Lying leg raise", "Bodyweight"], ["Reverse crunch", "Bodyweight"], ["Dead bug", "Bodyweight"], ["Cable crunch", "Cable"]], "ohp": [["Seated dumbbell shoulder press", "DB"], ["Arnold press", "DB"], ["Landmine press", "Gym"], ["Machine shoulder press", "Gym"], ["Cable overhead press", "Cable"], ["Pike push-up", "Home"]], "pu": [["Lat pulldown", "Gym"], ["Assisted pull-up machine", "Gym"], ["Negative pull-up", "Bar"], ["Single-arm cable pulldown", "Cable"], ["Band lat pulldown", "Home"]], "idb": [["Incline barbell press", "Barbell"], ["Incline machine press", "Gym"], ["Low-to-high cable press", "Cable"], ["Flat dumbbell press", "DB"], ["Feet-elevated push-up", "Home"]], "csr": [["Seated cable row", "Cable"], ["Single-arm dumbbell row", "DB"], ["Machine row", "Gym"], ["Table row (inverted row)", "Home"], ["Band row", "Home"]], "lat": [["Cable lateral raise", "Cable"], ["Machine lateral raise", "Gym"], ["Lean-away dumbbell lateral raise", "DB"], ["Band lateral raise", "Home"]], "pal": [["Band Pallof press", "Home"], ["Side plank", "Bodyweight"], ["Suitcase carry", "DB/KB"], ["Dead bug", "Bodyweight"], ["Bird dog", "Bodyweight"]], "jump": [["Bodyweight squat jump", "Bodyweight"], ["Kettlebell swing", "KB"], ["Broad jump", "Bodyweight"], ["Med ball slam", "Gym"], ["Fast goblet squat (low impact)", "DB/KB"]], "dl": [["Sumo deadlift", "Barbell"], ["Kettlebell deadlift", "KB"], ["Dumbbell deadlift", "DB"], ["Rack pull", "Barbell"], ["Romanian deadlift", "Barbell"]], "ht": [["Smith machine hip thrust", "Gym"], ["Hip thrust machine", "Gym"], ["Dumbbell glute bridge", "DB"], ["Single-leg hip thrust", "Bodyweight"], ["Cable pull-through", "Cable"], ["Band glute bridge", "Home"]], "wl": [["Reverse lunge", "DB"], ["Static split squat", "DB"], ["Step-up", "DB"], ["Smith machine reverse lunge", "Gym"], ["Bulgarian split squat", "DB"]], "abd": [["Hip abduction machine", "Gym"], ["Band lateral walk", "Home"], ["Side-lying leg raise", "Bodyweight"], ["Clamshell (band)", "Home"], ["Cable hip abduction", "Cable"]], "abw": [["Plank", "Bodyweight"], ["Stability ball rollout", "Home"], ["Body saw", "Bodyweight"], ["Dead bug", "Bodyweight"], ["Barbell rollout", "Barbell"]], "sdp": [["Standing dumbbell press", "DB"], ["Arnold press", "DB"], ["Machine shoulder press", "Gym"], ["Landmine press", "Gym"], ["Pike push-up", "Home"]], "lpd": [["Pull-up (assisted or band)", "Bar"], ["Single-arm cable pulldown", "Cable"], ["Straight-arm pulldown", "Cable"], ["Machine high row", "Gym"], ["Band lat pulldown", "Home"]], "sar": [["Seated cable row", "Cable"], ["Chest-supported row", "DB"], ["Single-arm cable row", "Cable"], ["Table row (inverted row)", "Home"], ["Band row", "Home"]], "clr": [["Dumbbell lateral raise", "DB"], ["Machine lateral raise", "Gym"], ["Band lateral raise", "Home"]], "fp": [["Band face pull", "Home"], ["Dumbbell rear delt fly", "DB"], ["Reverse pec deck", "Gym"], ["Prone Y-T raise", "Bodyweight"], ["Towel face pull", "Home"]], "push": [["Incline push-up", "Bodyweight"], ["Knee push-up", "Bodyweight"], ["Dumbbell bench press", "DB"], ["Chest press machine", "Gym"], ["Cable chest press", "Cable"]], "arms": [["Dumbbell curl + overhead extension", "DB"], ["Hammer curl + bench dip", "DB"], ["Cable curl + rope pushdown", "Cable"], ["Band curl + band pushdown", "Home"]]};
+var swapOpen=null;
+function curAlt(k){const d=days[cur];if(d&&d.swaps&&Object.prototype.hasOwnProperty.call(d.swaps,k))return d.swaps[k]||'';return (settings.swaps||{})[k]||''}
+function exTitle(e){const a=curAlt(e[0]);return a?`${esc(a)} <small class="meta" style="font-weight:400">· swap for ${esc(e[1])}</small>`:esc(e[1])}
+function swapPanel(e){
+  if(swapOpen!==e[0])return '';const a=curAlt(e[0]),g=(settings.swaps||{})[e[0]]||'',L=ALTS[e[0]]||[];
+  return `<div class="swp"><div class="meta" style="margin-bottom:6px">Same muscles, different kit. Your weights are tracked separately for each one.</div><div class="chips">
+   <button class="chip${!a?' on':''}" data-swapto="${e[0]}" data-n="">${esc(e[1])} <small>original</small></button>
+   ${L.map(([n,t])=>`<button class="chip${a===n?' on':''}" data-swapto="${e[0]}" data-n="${esc(n)}">${esc(n)} <small>${esc(t)}</small></button>`).join('')}</div>
+   <label class="li" style="margin-top:6px"><input type="checkbox" class="tick" id="swapall" ${g&&!(days[cur]&&days[cur].swaps&&e[0] in days[cur].swaps)?'checked':''}><span>Use my choice every time, not just today</span></label>
+   <button class="btn ghost" style="width:100%;margin-top:4px" data-swapx="1">Close</button></div>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-swap],[data-swapto],[data-swapx]');if(!b)return;
+  if(b.dataset.swap){swapOpen=swapOpen===b.dataset.swap?null:b.dataset.swap;render();return}
+  if(b.dataset.swapx){swapOpen=null;render();return}
+  const k=b.dataset.swapto,n=b.dataset.n||'',every=!!($('#swapall')&&$('#swapall').checked),d=day(cur);
+  if(every){const S=settings.swaps||(settings.swaps={});if(n)S[k]=n;else delete S[k];if(d.swaps)delete d.swaps[k];saveSettings();saveDay(cur)}
+  else{const g=(settings.swaps||{})[k]||'';d.swaps=d.swaps||{};if(n===g)delete d.swaps[k];else d.swaps[k]=n;saveDay(cur)}
+  swapOpen=null;render();toast(n?`Swapped to ${n}${every?' every time':' for today'}`:`Back to the original${every?' every time':''}`);
+});
 
 render();
 

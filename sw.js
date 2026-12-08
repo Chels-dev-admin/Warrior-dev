@@ -1,5 +1,5 @@
 const P=/-dev\//i.test(self.location.pathname)?'wdev1-v':'warrior-v';
-const V=P+'25';
+const V=P+'26';
 const SHELL=['./','index.html','manifest.json','icon-192.png','icon-512.png','icon-180.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith(P)&&k!==V).map(k=>caches.delete(k)))));self.clients.claim()});
