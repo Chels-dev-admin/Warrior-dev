@@ -311,7 +311,7 @@ function clean(){
 try{clean()}catch(e){settings=defaults();days={}}
 const persistLocal=()=>{try{localStorage.setItem(LOGKEY,JSON.stringify({settings,days}))}catch(e){logErr(e.message,'save')}};
 /* ---------- safety net: automatic backups kept on this phone, plus an error log ---------- */
-const APP_VER='2026.12.04';
+const APP_VER='2026.12.09';
 const BKKEY=LOGKEY+'-autobk',ERRKEY=LOGKEY+'-errors';
 function readJSON(k,f){try{const v=JSON.parse(localStorage.getItem(k));return v==null?f:v}catch(e){return f}}
 function logErr(msg,where){try{const L=readJSON(ERRKEY,[]);(Array.isArray(L)?L:[]).push({t:new Date().toISOString(),v:APP_VER,m:String(msg).slice(0,300),w:String(where||'').slice(0,120)});localStorage.setItem(ERRKEY,JSON.stringify(L.slice(-40)))}catch(e){}}
@@ -555,6 +555,7 @@ function vSetup(){
   <section class="card"><h2>My recipes</h2>${(settings.recipes||[]).map((r,i)=>`<div class="food"><span>${esc(r.name)}<br><small class="meta">${r.items.length} ingredients${r.serv?' · '+r.serv+' g serving':''}</small></span><em>${Math.round(r.k100)} kcal/100g</em><button class="x" data-redit="${i}" aria-label="Edit ${esc(r.name)}">✎</button></div>`).join('')||'<p class="empty">None yet. Use Recipe calculator on the Today screen.</p>'}<button class="btn ghost" data-act="recipe" style="margin-top:10px">New recipe</button></section>
   <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>i===mealEdit?mealForm(m,i):`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g${m.g?`<br><small>per ${Math.round(m.g)} g portion</small>`:''}</em><button class="x" data-editmeal="${i}" aria-label="Edit ${esc(m.n)}" title="Edit">✎</button><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
   ${Object.keys(settings.foods||{}).length?`<p class="meta" style="margin-bottom:0">${Object.keys(settings.foods).length} scanned products remembered for quick re-scanning.</p>`:''}</section>
+  ${themeHTML()}
   ${stepSyncHTML()}
   ${wakeHTML()}
   ${remSetupHTML()}
@@ -1227,6 +1228,18 @@ function stepSyncHTML(){const u=location.origin+location.pathname+'?steps=';
 
 /* ---- energy: tap buttons instead of a slider (no accidental changes while scrolling) ---- */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-en]');if(!b)return;const d=day(cur),v=b.dataset.en;if(d.energy===v)delete d.energy;else d.energy=v;saveDay(cur);render()});
+
+/* ---- appearance: auto (follow the phone), light or dark ---- */
+function applyTheme(){
+  const t=settings.theme||'auto',r=document.documentElement;
+  if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);
+  document.querySelectorAll('meta[name="theme-color"][media]').forEach(m=>{if(!m.dataset.orig)m.dataset.orig=m.content;m.content=t==='dark'?'#000000':t==='light'?'#f2f2f7':m.dataset.orig});
+}
+applyTheme();
+function themeHTML(){const t=settings.theme||'auto';
+  return `<section class="card"><h2>Appearance</h2><div class="chips">${[['auto','Auto'],['light','Light'],['dark','Dark']].map(([k,l])=>`<button class="chip${t===k?' on':''}" data-theme-set="${k}" aria-pressed="${t===k}">${l}</button>`).join('')}</div>
+   <p class="meta" style="margin-bottom:0">Auto follows your phone's light or dark setting.</p></section>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-theme-set]');if(!b)return;settings.theme=b.dataset.themeSet;saveSettings();applyTheme();render()});
 
 render();
 
