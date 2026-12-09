@@ -181,6 +181,7 @@ a{color:var(--goldink)}
 .fold.sub>summary{min-height:40px;font-weight:500}
 .chips>.mfpw{flex-basis:100%}
 .mfpw .mfp{margin-top:2px}
+#mfnewrow[hidden],.chips [hidden],details.fold[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -594,6 +595,7 @@ function render(){
   $('#app').innerHTML=html;
   if(view==='progress')drawPhotos();
   wlSync();
+  if(mfQ)mfFilter();
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
 }
 let pendingRender=false;
@@ -828,8 +830,9 @@ async function runSearch(q,target,act,onDone){
   q=(q||'').trim();if(!q)return;
   const loc=localSearch(q);lastRes=loc.slice();
   const el=$(target);
-  el.innerHTML=(loc.length?resRows(loc,act):'')+'<p class="meta" id="offst">Searching packaged products…</p>';
-  try{const off=await offSearch(q);lastRes=loc.concat(off);el.innerHTML=lastRes.length?resRows(lastRes,act)+'<p class="meta">"Typical" values are generic averages. Packaged products come from Open Food Facts, filled in by volunteers, so check them against the label.</p>':'<p class="empty">No matches. Try fewer words, or enter the label values yourself.</p>'}
+  const myM=act==='pick'?mealMatches(q):'';
+  el.innerHTML=myM+(loc.length?resRows(loc,act):'')+'<p class="meta" id="offst">Searching packaged products…</p>';
+  try{const off=await offSearch(q);lastRes=loc.concat(off);el.innerHTML=myM+(lastRes.length?resRows(lastRes,act)+'<p class="meta">"Typical" values are generic averages. Packaged products come from Open Food Facts, filled in by volunteers, so check them against the label.</p>':'<p class="empty">No matches. Try fewer words, or enter the label values yourself.</p>')}
   catch(e){const st=document.getElementById('offst');if(st)st.textContent=loc.length?'Couldn\'t reach Open Food Facts, so packaged products aren\'t shown.':'No built-in match, and Open Food Facts can\'t be reached right now.'}
   onDone&&onDone();
 }
@@ -1182,6 +1185,7 @@ function mfPanel(){
   return `<div class="mfp"><div class="meta" style="margin-bottom:6px">Portion of <b>${esc(m.n)}</b>${m.g?` (1 portion = ${Math.round(m.g)} g)`:''}</div>
    <div class="chips">${[0.5,0.75,1,1.5,2].map(v=>`<button class="chip${!mfG&&mfMult===v?' on':''}" data-mfm="${v}">${FRAC[v]}</button>`).join('')}</div>
    ${m.g?`<label class="f" style="margin-top:8px">Or grams<input id="mfg" inputmode="decimal" placeholder="${Math.round(m.g)}" value="${esc(mfG)}"></label>`:''}
+   ${mfMoveHTML(m)}
    <div class="row" style="margin-top:10px"><b id="mfline" style="flex:1">${c.k} kcal · ${c.p} g protein</b><button class="btn ghost" data-mfx="1">Cancel</button><button class="btn" data-mfadd="1">Add</button></div></div>`;
 }
 document.addEventListener('click',e=>{
@@ -1280,14 +1284,36 @@ document.addEventListener('click',e=>{
 function foldOpen(k){const f=settings.fold||{};return f[k]!==false}
 function foldSec(k,title,n,hint,inner,nested){return `<details class="fold${nested?' sub':''}" data-fold="${esc(k)}"${foldOpen(k)?' open':''}><summary><span>${esc(title)} <small class="meta">${n}</small></span>${hint?`<small class="meta">${esc(hint)}</small>`:''}</summary>${inner}</details>`}
 function mealFolders(){return [...new Set((settings.meals||[]).map(m=>(m.folder||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b))}
-function mealChips(list){return `<div class="chips">${list.map(([m,i])=>`<button class="chip${i===mfPick?' on':''}" data-mf="${i}">${esc(m.n)}<small>${Math.round(m.k)}/${Math.round(m.p)}g</small></button>${i===mfPick?`<div class="mfpw">${mfPanel()}</div>`:''}`).join('')}</div>`}
+function mealChips(list){return `<div class="chips">${list.map(([m,i])=>`<button class="chip${i===mfPick?' on':''}" data-mf="${i}" data-mname="${esc((m.n+' '+(m.items||[]).join(' ')).toLowerCase())}">${esc(m.n)}<small>${Math.round(m.k)}/${Math.round(m.p)}g</small></button>${i===mfPick?`<div class="mfpw">${mfPanel()}</div>`:''}`).join('')}</div>`}
 function mealsFoldHTML(){
   const M=(settings.meals||[]).map((m,i)=>[m,i]),F=mealFolders(),loose=M.filter(([m])=>!(m.folder||'').trim());
-  const inner=(loose.length?mealChips(loose):'')+F.map(f=>{const L=M.filter(([m])=>(m.folder||'').trim()===f);return foldSec('mf:'+f,'📁 '+f,L.length,'',mealChips(L),true)}).join('')
-    +`<p class="meta" style="margin:8px 0 0">Group meals into folders with ✎ in Setup → My meals and snacks.</p>`;
+  const inner=(M.length>5?`<input id="mfq" type="search" placeholder="Search my meals" aria-label="Search my saved meals" value="${esc(mfQ)}" style="margin:2px 0 8px">`:'')+(loose.length?mealChips(loose):'')+F.map(f=>{const L=M.filter(([m])=>(m.folder||'').trim()===f);return foldSec('mf:'+f,'📁 '+f,L.length,'',mealChips(L),true)}).join('')
+    +`<p class="meta" style="margin:8px 0 0">Tap a meal to move it to a folder, or use ✎ in Setup.</p>`;
   return foldSec('meals','My meals and snacks',M.length,'Tap for a portion',inner);
 }
 document.addEventListener('toggle',e=>{const d=e.target;if(!d||!d.dataset||d.dataset.fold==null)return;const f=settings.fold||(settings.fold={});if(d.open)delete f[d.dataset.fold];else f[d.dataset.fold]=false;saveSettings()},true);
+
+/* ---- saved meals: search box, show in food search, move to folder from the portion picker ---- */
+var mfQ='';
+function mfMoveHTML(m){const F=mealFolders(),cur=(m.folder||'').trim();
+  return `<div class="row" style="margin-top:10px"><label class="meta" for="mfmove" style="flex:none">Folder</label><select id="mfmove" style="flex:1">
+   <option value=""${cur?'':' selected'}>No folder</option>${F.map(f=>`<option value="${esc(f)}"${f===cur?' selected':''}>${esc(f)}</option>`).join('')}<option value="__new">New folder…</option></select></div>
+   <div class="row" id="mfnewrow" hidden style="margin-top:8px"><input id="mfnew" placeholder="Folder name, e.g. Breakfast" style="flex:1"><button class="btn" data-mfnewgo="1">Move</button></div>`}
+function mfMoveTo(name){const m=(settings.meals||[])[mfPick];if(!m)return;name=(name||'').trim();if(name)m.folder=name;else delete m.folder;
+  const f=settings.fold||(settings.fold={});delete f['meals'];if(name)delete f['mf:'+name];saveSettings();render();toast(name?`Moved ${m.n} to ${name}`:`${m.n} is out of its folder`);
+  setTimeout(()=>{const c=document.querySelector(`[data-mf="${mfPick}"]`);c&&c.scrollIntoView({block:'center'})},0)}
+function mealMatches(q){const L=(settings.meals||[]).map((m,i)=>[m,i]).filter(([m])=>matchQ(q,m.n+' '+(m.items||[]).join(' ')+' '+(m.folder||'')));
+  return L.length?`<div class="meta" style="margin:4px 0 6px">My saved meals</div><div class="chips" style="margin-bottom:8px">${L.map(([m,i])=>`<button class="chip" data-mfs="${i}">${esc(m.n)}<small>${Math.round(m.k)}/${Math.round(m.p)}g</small></button>`).join('')}</div>`:''}
+function mfFilter(){const q=mfQ.trim().toLowerCase(),sec=document.querySelector('details[data-fold="meals"]');if(!sec)return;
+  sec.querySelectorAll('[data-mf]').forEach(c=>{const hit=!q||q.split(/\s+/).every(w=>c.dataset.mname.includes(w));c.hidden=!hit;const pw=c.nextElementSibling;if(pw&&pw.classList.contains('mfpw'))pw.hidden=!hit});
+  sec.querySelectorAll('details.fold.sub').forEach(d=>{const any=[...d.querySelectorAll('[data-mf]')].some(c=>!c.hidden);d.hidden=!any;if(q&&any)d.open=true})}
+document.addEventListener('input',e=>{if(e.target.id==='mfq'){mfQ=e.target.value;mfFilter()}});
+document.addEventListener('change',e=>{if(e.target.id==='mfmove'){if(e.target.value==='__new'){const r=$('#mfnewrow');r.hidden=false;$('#mfnew').focus()}else mfMoveTo(e.target.value)}});
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-mfnewgo]');if(g){const v=$('#mfnew').value.trim();if(!v){toast('Type a folder name');return}mfMoveTo(v);return}
+  const b=e.target.closest('[data-mfs]');if(!b)return;const i=+b.dataset.mfs,m=(settings.meals||[])[i];if(!m)return;
+  closeScan();mfPick=i;mfMult=1;mfG='';mfQ='';const f=settings.fold||(settings.fold={});delete f['meals'];if(m.folder)delete f['mf:'+m.folder.trim()];
+  if(view!=='today'){view='today'}render();setTimeout(()=>{const c=document.querySelector(`[data-mf="${i}"]`);c&&c.scrollIntoView({block:'center'})},0)});
 
 render();
 
