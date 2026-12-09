@@ -7,3 +7,4 @@
 - Bump the version number in `sw.js` (and `mini/sw.js`) whenever its app changes.
 - Before each deploy, push a restore-point branch to each live repo: `backup-pre-YYYY-MM-DD` (tag pushes are refused here). To roll back, reset main to that branch and push.
 - Both apps keep automatic backups in localStorage (`<logkey>-autobk`, last 10) and an error log (`<logkey>-errors`), both shown in Setup → Your data. Bump `APP_VER` in both index.html files with each deploy.
+- When reporting a finished change, always include the test links (https://chels-dev-admin.github.io/Warrior-dev/ and /mini/) in the completion message; after a deploy, include the live links (https://chels-dev-admin.github.io/Warrior/ and /Mini-warrior/).
